@@ -226,7 +226,7 @@ async function sessionMeta(file, st) {
       else if (r.type === "session_info" && r.name) name = r.name;
       else if (r.type === "message") {
         msgs++;
-        if (!title && r.message?.role === "user") title = textOf(r.message.content).replace(/\[Image:[^\]]*\]/g, "").replace(/\s+/g, " ").replace(/Attached files:.*$/, "").trim().slice(0, 80);
+        if (!title && r.message?.role === "user") title = textOf(r.message.content).replace(/<skill\s[\s\S]*?(<\/skill>|$)/g, "").replace(/\[Image:[^\]]*\]/g, "").replace(/\s+/g, " ").replace(/Attached files:.*$/, "").trim().slice(0, 80);
       }
     }
     // A name set later in a long chat (the auto title, /name) sits past the first 128 KB: read the tail too.

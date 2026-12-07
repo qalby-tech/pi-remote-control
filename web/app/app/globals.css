@@ -599,3 +599,4 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
   .canvas { position: fixed; inset: 0; z-index: 40; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-left: 0; }
   .canvas-dev button { padding: 0 8px; }
 }
+.skill-chip { font-family: var(--mono); font-size: 12px; }

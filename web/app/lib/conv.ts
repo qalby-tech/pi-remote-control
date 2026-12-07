@@ -107,7 +107,10 @@ export class Conv {
           text = rest;
         }
         const images = Array.isArray(c) ? c.filter((x: any) => x.type === "image").map((x: any) => ({ mime: x.mimeType, data: x.data })) : [];
-        const item = { kind: "user" as const, key: key(), text: text.replace(/\[Image:[^\]]*\]\s*/g, "").trim(), images };
+        // /skill:name expands to the whole SKILL.md inside <skill> tags: show only which skill was used.
+        const skills: string[] = [];
+        text = text.replace(/<skill\s+name="([^"]+)"[^>]*>[\s\S]*?<\/skill>\s*/g, (_m: string, n: string) => { skills.push(n); return ""; });
+        const item = { kind: "user" as const, key: key(), text: text.replace(/\[Image:[^\]]*\]\s*/g, "").trim(), images, ...(skills.length ? { skills } : {}) };
         const pend = this.items.findIndex((i) => i.kind === "user" && i.pending);
         if (pend >= 0) { item.key = this.items[pend].key; this.items[pend] = item; } else this.items.push(item);
         break;

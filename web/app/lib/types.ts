@@ -7,7 +7,7 @@ export type Block =
   | { type: "text"; text: string }
   | { type: "tool"; id: string };
 export type Item =
-  | { kind: "user"; key: string; text: string; images: { mime: string; data: string }[]; pending?: boolean }
+  | { kind: "user"; key: string; text: string; images: { mime: string; data: string }[]; pending?: boolean; skills?: string[] }
   | { kind: "assistant"; key: string; blocks: Block[]; error?: string; aborted?: boolean; live?: boolean }
   | { kind: "note"; key: string; text: string }
   | { kind: "event"; key: string; name: string; status: string; detail?: string; ok: boolean };

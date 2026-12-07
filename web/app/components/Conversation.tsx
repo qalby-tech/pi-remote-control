@@ -214,6 +214,7 @@ export default function Conversation({ conv, modelOf, empty, queued = [], onSend
         {conv.items.map((it) =>
           it.kind === "user" ? (
             <div key={it.key} className={"user" + (it.pending ? " pending" : "")}>
+              {it.skills && <div className="user-files">{it.skills.map((n) => <span key={n} className="file-chip skill-chip" title="Skill instructions were given to pi">/skill:{n}</span>)}</div>}
               {it.images.length > 0 && <div className="user-imgs">{it.images.map((im, i) => <img key={i} src={`data:${im.mime};base64,${im.data}`} alt="Attached" />)}</div>}
               {(() => { const [body, files] = splitAttached(it.text); return <>
                 {body && <p><span className="mark">{body}</span></p>}
