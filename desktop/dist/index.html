@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>pi remote</title>
+<style>
+  :root { --paper:#EEF1F4; --card:#FFFFFF; --ink:#18283B; --ink-2:#5B6B7D; --line:#CFD8E3; --btn:#18283B; --btn-ink:#FFFFFF; --bad:#B3261E; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --paper:#0F2236; --card:#13283E; --ink:#DCE7F2; --ink-2:#93A6BB; --line:#26425F; --btn:#DCE7F2; --btn-ink:#0F2236; --bad:#FF8A80; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--paper); color: var(--ink); }
+  main { width: min(420px, 100%); }
+  .logo { width: 44px; height: 44px; border-radius: 12px; background: #18283B; color: #F2D541; display: grid; place-items: center; font: 700 24px/1 system-ui; margin-bottom: 18px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  p { margin: 0 0 20px; color: var(--ink-2); }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  input { width: 100%; font: inherit; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  input:focus-visible, button:focus-visible { outline: 2px solid #F2D541; outline-offset: 2px; }
+  button { margin-top: 14px; width: 100%; font: inherit; font-weight: 600; padding: 11px; border-radius: 10px; border: 0; background: var(--btn); color: var(--btn-ink); cursor: pointer; }
+  .err { color: var(--bad); min-height: 1.5em; margin-top: 10px; font-size: 14px; }
+  #busy { text-align: center; color: var(--ink-2); }
+</style>
+<body>
+<p id="busy">Connecting…</p>
+<main id="setup" hidden>
+  <div class="logo" aria-hidden="true">π</div>
+  <h1>Connect to your pi</h1>
+  <p>Enter the address of the pi remote server on your computer. You can change it later under Settings → This device.</p>
+  <form id="f" novalidate>
+    <label for="url">Server address</label>
+    <input id="url" type="url" inputmode="url" autocomplete="url" spellcheck="false" placeholder="https://pi.example.com" required>
+    <button type="submit">Connect</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+</main>
+<!-- Optional, not in git: server.js may set window.PI_DEFAULT_SERVER for a build made for one server. -->
+<script src="server.js" onerror="void 0"></script>
+<script>
+  const KEY = "pi-remote-server";
+  // The server page gets this page's address (home) so Settings can bring you back here to change servers.
+  const open = (u) => { const url = new URL(u); url.searchParams.set("app", "1"); url.searchParams.set("home", location.origin + location.pathname); location.replace(url.toString()); };
+  const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || window.PI_DEFAULT_SERVER || null;
+  const reset = new URLSearchParams(location.search).has("setup");
+  if (saved && !reset) open(saved);
+  else {
+    document.getElementById("busy").hidden = true;
+    document.getElementById("setup").hidden = false;
+    const input = document.getElementById("url");
+    if (saved) input.value = saved;
+    input.focus();
+    document.getElementById("f").addEventListener("submit", (e) => {
+      e.preventDefault();
+      let v = input.value.trim();
+      if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+      let u; try { u = new URL(v); } catch { document.getElementById("err").textContent = "That is not a web address. Example: https://pi.example.com"; return; }
+      try { localStorage.setItem(KEY, u.origin); } catch {}
+      open(u.origin);
+    });
+  }
+</script>
+</body>
+</html>

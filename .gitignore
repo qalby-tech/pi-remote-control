@@ -1,0 +1,25 @@
+node_modules/
+.next/
+out/
+*.log
+.DS_Store
+Thumbs.db
+
+# server config and state
+web/config.json
+web/*.bak
+
+# app builds and per-deployment files
+desktop/dist/server.js
+desktop/src-tauri/target/
+desktop/src-tauri/gen/android/app/build/
+desktop/src-tauri/gen/android/.gradle/
+desktop/src-tauri/gen/android/app/src/main/assets/google-services.json
+desktop/src-tauri/gen/schemas/
+*.jks
+*.keystore
+fcm-service-account.json
+
+# python
+.venv/
+__pycache__/

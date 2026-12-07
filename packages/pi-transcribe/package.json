@@ -1,0 +1,11 @@
+{
+  "name": "pi-transcribe",
+  "version": "0.1.0",
+  "description": "Speech to text for pi: a transcribe tool backed by any OpenAI-compatible transcription endpoint (local Whisper, GigaAM, faster-whisper-server) or a provider you already signed in to in pi (OpenAI, Groq).",
+  "license": "MIT",
+  "keywords": ["pi-package", "pi", "transcription", "whisper", "speech-to-text"],
+  "type": "module",
+  "files": ["extensions", "README.md"],
+  "pi": { "extensions": ["./extensions/transcribe.ts"] },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*", "typebox": "*" }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <pattern id="g" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#24476B" stroke-width="2"/>
+    </pattern>
+    <pattern id="g2" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M16 0H0V16" fill="none" stroke="#183554" stroke-width="1"/>
+    </pattern>
+    <radialGradient id="v" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#14304D"/><stop offset="1" stop-color="#0B1C2E"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#v)"/>
+  <rect width="1024" height="1024" fill="url(#g2)" opacity=".7"/>
+  <rect width="1024" height="1024" fill="url(#g)"/>
+  <g transform="rotate(-4 512 512)">
+    <!-- highlighter swipe behind the bar -->
+    <path d="M250 372 C 420 352, 640 350, 790 362" stroke="#F2D541" stroke-opacity=".28" stroke-width="120" stroke-linecap="round" fill="none"/>
+    <!-- pi bar -->
+    <path d="M262 382 C 360 356, 560 348, 776 366" stroke="#F2D541" stroke-width="70" stroke-linecap="round" fill="none"/>
+    <!-- left leg -->
+    <path d="M418 380 C 414 480, 396 590, 352 676" stroke="#F2D541" stroke-width="66" stroke-linecap="round" fill="none"/>
+    <!-- right leg, with a little foot -->
+    <path d="M626 372 C 618 470, 620 590, 650 660 C 662 688, 690 694, 712 680" stroke="#F2D541" stroke-width="66" stroke-linecap="round" fill="none"/>
+    <!-- dots: local (teal) and cloud (violet) -->
+    <circle cx="336" cy="760" r="42" fill="#3CC2A8"/>
+    <circle cx="742" cy="752" r="42" fill="#A99CF2"/>
+  </g>
+</svg>

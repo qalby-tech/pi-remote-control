@@ -1,0 +1,11 @@
+{
+  "name": "pi-remote-tools",
+  "version": "0.2.0",
+  "description": "The pi side of pi remote control: show_files, MCP search and requests, model providers and sign-in for the app, automatic chat titles, and Auto / Ask / Plan modes.",
+  "license": "MIT",
+  "keywords": ["pi-package", "pi", "pi-remote-control"],
+  "type": "module",
+  "files": ["extensions", "README.md"],
+  "pi": { "extensions": ["./extensions/*.ts"] },
+  "peerDependencies": { "@earendil-works/pi-coding-agent": "*", "typebox": "*" }
+}

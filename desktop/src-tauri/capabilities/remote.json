@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "remote-notifications",
+  "description": "The pi remote page (served by your own server) may show system notifications.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://*",
+      "https://*/*",
+      "http://*",
+      "http://*/*"
+    ]
+  },
+  "permissions": [
+    "notification:default"
+  ]
+}

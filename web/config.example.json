@@ -1,0 +1,7 @@
+{
+  "port": 8790,
+  "host": "0.0.0.0",
+  "password": "change-me",
+  "projectRoots": ["~/projects"],
+  "maxAgents": 4
+}
