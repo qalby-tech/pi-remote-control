@@ -22,3 +22,4 @@ export const Panel = (p: P) => <S {...p} sw={1.5}><rect x="2.5" y="3" width="13"
 export const Pencil = (p: P) => <S {...p} sw={1.5}><path d="M11.8 3.2l3 3L6.5 14.5H3.5v-3z" /><path d="M10.3 4.7l3 3" /></S>;
 export const Trash = (p: P) => <S {...p} sw={1.5}><path d="M3.5 5h11M7 5V3.5h4V5M5 5l.7 10h6.6L13 5" /></S>;
 export const Gear = (p: P) => <S {...p} sw={1.5}><circle cx="9" cy="9" r="2.4" /><path d="M9 1.8v2M9 14.2v2M1.8 9h2M14.2 9h2M3.9 3.9l1.4 1.4M12.7 12.7l1.4 1.4M3.9 14.1l1.4-1.4M12.7 5.3l1.4-1.4" /></S>;
+export const Frame = (p: P) => <S {...p} sw={1.5}><rect x="2.5" y="3" width="13" height="10" rx="1.5" /><path d="M6 15.5h6M9 13v2.5" /></S>;

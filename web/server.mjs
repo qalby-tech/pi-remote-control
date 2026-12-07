@@ -15,6 +15,7 @@ import { createMcp } from "./mcp.mjs";
 import { createActivity, readFileFor } from "./activity.mjs";
 import { createPush } from "./push.mjs";
 import { createProviders } from "./providers.mjs";
+import { createPreviews } from "./preview.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CFG = (() => {
@@ -409,6 +410,10 @@ async function notify(a, kind, text) {
   push.send({ title, body, file, kind }).then((r) => r.sent && log("push sent", kind, r.sent)).catch(() => {});
 }
 
+// ---------- live previews (preview.mjs): pages the agent shows in the app's canvas panel ----------
+const previews = createPreviews({ log, onReload: (v) => broadcastAll({ type: "preview_reload", id: v.id }) });
+function showPreview(a, v) { if (a) a.broadcast({ type: "preview", preview: v }); return v; }
+
 // ---------- MCP servers the agent asks for: the user approves each one in the chat ----------
 const mcpReqs = new Map(); // rid -> request
 let reqSeq = 0;
@@ -457,7 +462,7 @@ async function snapshot(pi = globalThis.__focus()) {
     pi.data({ type: "get_available_thinking_levels" }).catch(() => null),
   ]);
   if (state?.sessionFile) pi.file = state.sessionFile;
-  return { state, messages: (msgs?.messages || []).map(slim), ctx: stats?.contextUsage?.percent ?? null, levels: levels?.levels || [], cwd: pi.cwd, kind: kindOf(pi.cwd), mode: syncMode(state?.sessionFile), seq, sid: SID, live, aid: pi.id, statuses: pi.statuses };
+  return { state, messages: (msgs?.messages || []).map(slim), ctx: stats?.contextUsage?.percent ?? null, levels: levels?.levels || [], cwd: pi.cwd, kind: kindOf(pi.cwd), mode: syncMode(state?.sessionFile), seq, sid: SID, live, aid: pi.id, statuses: pi.statuses, preview: previews.latestFor(pi.id) };
 }
 
 // ---------- Auto / Ask / Plan (enforced by ~/.pi/agent/extensions/modes.ts) ----------
@@ -616,6 +621,7 @@ const server = http.createServer(async (req, res) => {
       res.setHeader("set-cookie", `pr_auth=${makeToken()}; Path=/; HttpOnly; ${/https/.test(req.headers["x-forwarded-proto"] || "") ? "Secure; " : ""}SameSite=Lax; Max-Age=${30 * 86400}`);
       return json(res, 200, { ok: true });
     }
+    if (p.startsWith("/p/")) return previews.serve(p, req, res); // capability URLs: the id is the key
     if (!p.startsWith("/api/")) return serveStatic(p, req, res);
     if (p.startsWith("/api/agent/")) {
       const t = String(req.headers["x-agent-token"] || "");
@@ -643,6 +649,17 @@ const server = http.createServer(async (req, res) => {
             cancelled: "Cancelled.",
           }[r.status];
           return json(res, 200, { status: r.status, name: r.name, message: msg || null });
+        }
+        if (p === "/api/agent/preview" && req.method === "POST") {
+          const b = await readJson(req); const a = pool.get(String(b.agent || ""));
+          const v = await previews.open({ target: path.resolve(b.cwd || a?.cwd || HOME, String(b.path || "")), title: b.title, agent: a?.id });
+          showPreview(a, v);
+          return json(res, 200, { ...v, local: `http://127.0.0.1:${PORT}${v.url}` });
+        }
+        // An address for a file without showing it to the user (screenshot uses it).
+        if (p === "/api/agent/preview-url" && req.method === "POST") {
+          const v = await previews.open({ target: path.resolve(String((await readJson(req)).path || "")) });
+          return json(res, 200, { ...v, local: `http://127.0.0.1:${PORT}${v.url}` });
         }
         if (p === "/api/agent/providers" && req.method === "POST") { providers.setCatalog((await readJson(req)).providers); return json(res, 200, { ok: true }); }
         if (p === "/api/agent/login/step" && req.method === "POST") { const b = await readJson(req); providers.step(String(b.lid || ""), b); return json(res, 200, { ok: true }); }
@@ -742,6 +759,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(302, { location: to, "cache-control": "no-store" }); return res.end();
     }
     if (p === "/api/health") return json(res, 200, await health());
+    if (p === "/api/preview" && req.method === "POST") {
+      const b = await readJson(req);
+      return json(res, 200, showPreview(ag, await previews.open({ target: path.resolve(ag.cwd || HOME, String(b.path || "")), title: b.title, agent: ag.id })));
+    }
     if (p === "/api/presence" && req.method === "POST") {
       const { cid, file, visible } = await readJson(req);
       if (typeof cid === "string" && cid.length < 64) { if (visible === null) presence.delete(cid); else presence.set(cid, { file: typeof file === "string" ? file : null, visible: !!visible, at: Date.now() }); }

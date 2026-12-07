@@ -42,3 +42,4 @@ export type ProviderLogin = { lid: string; provider: string; method: "oauth" | "
 export type ProvidersView = { at: number; providers: Provider[]; logins: ProviderLogin[] };
 export type SttView = { configured: boolean; name?: string; endpoint?: string | null; provider?: string | null; model?: string | null; language?: string | null; hasKey?: boolean; ok?: boolean | null; error?: string | null };
 export type PushView = { fcm: boolean; keyFile: string; devices: { platform: string; name: string; seen: number; id: string }[] };
+export type PreviewView = { id: string; title: string; url: string; root: string; entry: string; agent?: string };

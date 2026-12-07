@@ -2,22 +2,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, AuthError, cmd, currentAgent, prettyModel, setAgent, short, upload } from "@/lib/api";
 import { Conv } from "@/lib/conv";
-import type { Agents, McpView, ProviderLogin, Session, Sidebar as SB, SttView } from "@/lib/types";
+import type { Agents, McpView, PreviewView, ProviderLogin, Session, Sidebar as SB, SttView } from "@/lib/types";
 import Conversation from "./Conversation";
 import Composer, { type Attachment, type Command } from "./Composer";
 import Activity, { type Job } from "./Activity";
 import Sidebar from "./Sidebar";
 import SettingsSheet, { type SettingsTab } from "./SettingsSheet";
+import Canvas from "./Canvas";
 import { setPresenceFile, showNotice, startPresence } from "@/lib/notify";
 import AgentSheet from "./AgentSheet";
 import McpSheet from "./McpSheet";
 import McpRequestCard, { type McpReq } from "./McpRequest";
-import { Arrow, Menu, Panel, Plus, Trash } from "./Icons";
+import { Arrow, Frame, Menu, Panel, Plus, Trash } from "./Icons";
 
 type Toast = { id: number; text: string; kind: string };
 type UIReq = { id: string; method: string; title?: string; message?: string; options?: string[]; prefill?: string; placeholder?: string };
 type Mode = "auto" | "ask" | "plan";
-type Snap = { state: any; messages: any[]; ctx: number | null; levels: string[]; cwd: string; kind: "chat" | "project"; mode?: Mode; seq?: number; sid?: string; live?: any; aid?: string; statuses?: Record<string, string> };
+type Snap = { state: any; messages: any[]; ctx: number | null; levels: string[]; cwd: string; kind: "chat" | "project"; mode?: Mode; seq?: number; sid?: string; live?: any; aid?: string; statuses?: Record<string, string>; preview?: PreviewView | null };
 let tid = 0;
 
 const toB64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
@@ -40,6 +41,12 @@ export default function App() {
   const [logins, setLogins] = useState<ProviderLogin[]>([]);
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   const [stt, setStt] = useState<SttView | null>(null);
+  // Canvas: the page the agent is showing (preview tool), live beside the chat.
+  const [canvas, setCanvas] = useState<PreviewView | null>(null);
+  const [canvasOn, setCanvasOn] = useState(false);
+  const [canvasKey, setCanvasKey] = useState(0);
+  const canvasId = useRef<string | null>(null);
+  canvasId.current = canvas?.id || null;
   const refreshStt = useCallback(() => api<SttView>("/api/transcribe").then(setStt).catch(() => {}), []);
   const [drawer, setDrawer] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -87,6 +94,7 @@ export default function App() {
     setLevels(s.levels); setCtx(s.ctx); setQueued([]); setMode(s.mode || "auto");
     if (s.aid) setAgent(s.aid);
     setStatuses(s.statuses || {});
+    setCanvas(s.preview || null); if (!s.preview) setCanvasOn(false);
     setReqs([]);
     if (s.aid) api<{ requests: McpReq[] }>("/api/mcp/requests").then((r) => setReqs(r.requests.filter((x) => x.agent === s.aid))).catch(() => {});
     conv.reset(s.messages, { streaming: !!s.state?.isStreaming, live: s.live });
@@ -109,6 +117,10 @@ export default function App() {
     open({ kind: s?.kind || "chat", cwd: s?.cwd, sessionFile: file });
   };
   useEffect(() => { if (authed) startPresence(); }, [authed]);
+  useEffect(() => {
+    const h = (e: Event) => api<PreviewView>("/api/preview", { path: (e as CustomEvent).detail }).then((v) => { setCanvas(v); setCanvasOn(true); setCanvasKey((k) => k + 1); }).catch(guard);
+    addEventListener("pi-preview", h); return () => removeEventListener("pi-preview", h);
+  }, [guard]);
   useEffect(() => { setPresenceFile(state?.sessionFile); }, [state?.sessionFile]);
 
   // ---- events from pi ----
@@ -131,6 +143,7 @@ export default function App() {
       case "agents_changed": refreshAgents(); refreshState(); refreshCommands(); break;
       case "tool_execution_end": setTimeout(refreshJobs, 400); break;
       case "mode_changed": setMode(e.mode); break;
+      case "preview": setCanvas(e.preview); setCanvasOn(true); setCanvasKey((k) => k + 1); break;
       case "mcp_status": refreshMcp(); break;
       case "mcp_pending": toast("MCP changes apply after this reply"); break;
       case "mcp_login": refreshMcp(); if (e.ok) toast("Connected " + e.name); else toast(e.name + ": " + (e.error || "sign-in failed"), "error"); break;
@@ -174,6 +187,7 @@ export default function App() {
       if (rec.type === "provider_login") { setLogins((cur) => [...cur.filter((l) => l.lid !== rec.login.lid), rec.login]); if (rec.login.status === "done") toast("Signed in to " + rec.login.provider); return; }
       if (rec.type === "providers_changed") { refreshAgents(); return; }
       if (rec.type === "transcribe_changed") { refreshStt(); return; }
+      if (rec.type === "preview_reload") { if (rec.id === canvasId.current) setCanvasKey((k) => k + 1); return; }
       // Another chat working in the background: only its running state matters here.
       if (rec._a && currentAgent() && rec._a !== currentAgent()) {
         if (rec.type === "agent_start" || rec.type === "agent_settled" || rec.type === "pi_exit") { refreshSide(); refreshHealthSoon(); }
@@ -330,7 +344,7 @@ export default function App() {
   if (!authed) return <Login onOk={() => setAuthed(null)} />;
 
   return (
-    <div className={"app grid-bg" + (drawer ? " drawer-open" : "") + (act ? " act-on" : "")}>
+    <div className={"app grid-bg" + (drawer ? " drawer-open" : "") + (act && !(canvasOn && canvas) ? " act-on" : "") + (canvasOn && canvas ? " canvas-on" : "")}>
       <Sidebar data={side} mcp={mcp} onMcp={(t) => { setDrawer(false); setMcpSheet(t); }} currentFile={state?.sessionFile} currentCwd={kind === "project" ? cwd : undefined}
         online={health.pi !== "offline"} model={mainId ? prettyModel(mainId, names) : ""} modelLocal={!!mainId && isLocal(mainId)} statuses={statuses}
         onModel={() => { setDrawer(false); setSheet(true); }} onSettings={() => { setDrawer(false); setSettings("providers"); }}
@@ -350,7 +364,8 @@ export default function App() {
             <h1 className="ell">{title}</h1>
             <div className="loc ell">{kind === "project" ? projName : "Chat"}{ctx != null && <span className="ctx-m"> · {Math.round(ctx)}%</span>}</div>
           </div>
-          <button className={"ibtn act-btn" + (act ? " on" : "")} aria-label="Activity" aria-pressed={act} onClick={() => toggleAct(!act)}>
+          {canvas && <button className={"ibtn canvas-btn" + (canvasOn ? " on" : "")} aria-label="Canvas" aria-pressed={canvasOn} title={canvas.title} onClick={() => setCanvasOn(!canvasOn)}><Frame size={16} /></button>}
+          <button className={"ibtn act-btn" + (act ? " on" : "")} aria-label="Activity" aria-pressed={act && !(canvasOn && canvas)} onClick={() => { if (canvasOn && canvas) { setCanvasOn(false); toggleAct(true); } else toggleAct(!act); }}>
             <Panel size={16} />{anyRunning && <span className="act-badge">{jobs.filter((j) => j.status === "running").length}</span>}
           </button>
           {current && <button className="ibtn del-btn" aria-label="Delete chat" onClick={() => setConfirmDel(current)}><Trash size={16} /></button>}
@@ -386,6 +401,7 @@ export default function App() {
         )}
         <Composer streaming={streaming} onSend={send} onStop={stop} levels={levels} level={state?.thinkingLevel || ""} onLevel={setLevel} toast={toast} mode={mode} onMode={changeMode} commands={commands} onBuiltin={builtin} dictation={!!stt?.configured} onSetupDictation={() => setSettings("speech")} />
       </main>
+      {canvas && canvasOn && <Canvas preview={canvas} reloadKey={canvasKey} onReload={() => setCanvasKey((k) => k + 1)} onClose={() => setCanvasOn(false)} />}
       <Activity conv={conv} jobs={jobs} open={act} onClose={() => toggleAct(false)} onChanged={refreshJobs} toast={toast} />
       <div className="act-scrim" onClick={() => toggleAct(false)} aria-hidden="true" />
 

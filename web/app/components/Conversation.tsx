@@ -26,7 +26,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>{text}</ReactMarkdown></div>;
 });
 
-const VERB: Record<string, string> = { bash: "Run", read: "Read", edit: "Edit", write: "Write", grep: "Search", find: "Find", ls: "List", transcribe: "Transcribe", watch_video: "Watch", web_search: "Search web", fetch: "Fetch", mcp_search: "Find MCP", mcp_request: "Ask to add", bg_status: "Job status", bg_logs: "Job output" };
+const VERB: Record<string, string> = { bash: "Run", read: "Read", edit: "Edit", write: "Write", grep: "Search", find: "Find", ls: "List", transcribe: "Transcribe", watch_video: "Watch", web_search: "Search web", fetch: "Fetch", mcp_search: "Find MCP", mcp_request: "Ask to add", bg_status: "Job status", bg_logs: "Job output", preview: "Preview", screenshot: "Look at", show_files: "Show" };
 function toolArg(args: any) {
   if (!args) return "";
   if (typeof args === "string") return short(args, 160);
@@ -137,7 +137,14 @@ function Shared({ t }: { t: Tool }) {
           : KIND(f) === "video" ? <video key={f} src={raw(f)} controls playsInline preload="metadata" />
           : <div key={f} className="shared-audio"><span className="ell">{base(f)}</span><audio src={raw(f)} controls preload="none" /></div>)}
       </div>}
-      {other.map((f) => (
+      {other.map((f) => /\.html?$/i.test(f) ? (
+        <div key={f} className="shared-file">
+          <span className="shared-ext">html</span>
+          <span className="ell">{base(f)}</span>
+          <button className="btn btn-sm" onClick={() => dispatchEvent(new CustomEvent("pi-preview", { detail: f }))}>Preview</button>
+          <a className="muted small" href={raw(f, true)} download={base(f)}>Download</a>
+        </div>
+      ) : (
         <a key={f} className="shared-file" href={raw(f, true)} download={base(f)}>
           <span className="shared-ext">{(base(f).split(".").pop() || "file").slice(0, 4)}</span>
           <span className="ell">{base(f)}</span>
