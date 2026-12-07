@@ -402,7 +402,7 @@ export default function App() {
         <Composer streaming={streaming} onSend={send} onStop={stop} levels={levels} level={state?.thinkingLevel || ""} onLevel={setLevel} toast={toast} mode={mode} onMode={changeMode} commands={commands} onBuiltin={builtin} dictation={!!stt?.configured} onSetupDictation={() => setSettings("speech")} />
       </main>
       {canvas && canvasOn && <Canvas preview={canvas} reloadKey={canvasKey} onReload={() => setCanvasKey((k) => k + 1)} onClose={() => setCanvasOn(false)} />}
-      <Activity conv={conv} jobs={jobs} open={act} onClose={() => toggleAct(false)} onChanged={refreshJobs} toast={toast} />
+      <Activity conv={conv} jobs={jobs} open={act && !(canvasOn && canvas)} onClose={() => toggleAct(false)} onChanged={refreshJobs} toast={toast} />
       <div className="act-scrim" onClick={() => toggleAct(false)} aria-hidden="true" />
 
       {settings && <SettingsSheet tab={settings} onTab={setSettings} logins={logins} onClose={() => { setSettings(null); setLogins((c) => c.filter((l) => !["done", "error", "cancelled"].includes(l.status))); }} toast={toast} onModelsChanged={refreshAgents} />}
