@@ -571,3 +571,7 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
 .mcp-sign.bad { border-color: var(--danger); }
 .small { font-size: 13px; }
 .mcp-sign .path-form:has(.set-inline) { flex-direction: column; }
+/* the sheet scrolls inside its pane: keep the header and tabs at full height */
+.set-card > .card-h, .set-card > .set-tabs, .set-card > .grip { flex: none; }
+.set-pane { flex: 1 1 auto; }
+.set-pane > * { flex: none; }

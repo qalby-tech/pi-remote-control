@@ -175,8 +175,8 @@ function CustomForm({ onDone, onCancel, toast }: { onDone: () => void; onCancel:
       <p className="muted small">Ollama, llama.cpp, vLLM, LM Studio, or any service with an OpenAI-style API. pi saves it in models.json.</p>
       <label>Short name<input className="field" required placeholder="ollama" value={f.id} onChange={set("id")} /></label>
       <label>Base URL<input className="field mono" required inputMode="url" placeholder="http://127.0.0.1:11434/v1" value={f.baseUrl} onChange={set("baseUrl")} /></label>
-      <label>API key <span className="muted">(optional)</span><input className="field mono" type="password" autoComplete="off" value={f.apiKey} onChange={set("apiKey")} /></label>
-      <label>Models <span className="muted">(empty: ask the endpoint)</span>
+      <label><span>API key <span className="muted">(optional)</span></span><input className="field mono" type="password" autoComplete="off" value={f.apiKey} onChange={set("apiKey")} /></label>
+      <label><span>Models <span className="muted">(empty: ask the endpoint)</span></span>
         <div className="set-inline"><input className="field mono" placeholder="llama3.3, qwen3" value={f.models} onChange={set("models")} /><button type="button" className="btn" disabled={busy || !f.baseUrl} onClick={discover}>Find</button></div>
       </label>
       <div className="mcp-acts"><button className="btn-primary" disabled={busy}>Add</button><button type="button" className="btn" onClick={onCancel}>Cancel</button></div>
@@ -219,14 +219,14 @@ function SpeechPane({ toast }: { toast: Props["toast"] }) {
         {mode === "endpoint" ? <>
           <p className="muted small">Any OpenAI-compatible /v1/audio/transcriptions endpoint: whisper.cpp server, faster-whisper-server, GigaAM.</p>
           <label>Endpoint<input className="field mono" required inputMode="url" placeholder="http://127.0.0.1:8091/v1/audio/transcriptions" value={f.endpoint} onChange={set("endpoint")} /></label>
-          <label>Display name <span className="muted">(optional)</span><input className="field" placeholder="Whisper" value={f.name} onChange={set("name")} /></label>
-          <label>API key <span className="muted">(optional{v.hasKey ? ", one is saved" : ""})</span><input className="field mono" type="password" autoComplete="off" value={f.apiKey} onChange={set("apiKey")} /></label>
+          <label><span>Display name <span className="muted">(optional)</span></span><input className="field" placeholder="Whisper" value={f.name} onChange={set("name")} /></label>
+          <label><span>API key <span className="muted">(optional{v.hasKey ? ", one is saved" : ""})</span></span><input className="field mono" type="password" autoComplete="off" value={f.apiKey} onChange={set("apiKey")} /></label>
         </> : <>
           <p className="muted small">Uses the key you signed in with under Providers.</p>
           <label>Provider<select className="field" value={f.provider} onChange={set("provider")}>{STT_PROVIDERS.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         </>}
-        <label>Model <span className="muted">(optional)</span><input className="field mono" placeholder={mode === "provider" ? "default for the provider" : ""} value={f.model} onChange={set("model")} /></label>
-        <label>Language <span className="muted">(optional, ISO code)</span><input className="field mono" placeholder="auto" maxLength={8} value={f.language} onChange={set("language")} /></label>
+        <label><span>Model <span className="muted">(optional)</span></span><input className="field mono" placeholder={mode === "provider" ? "default for the provider" : ""} value={f.model} onChange={set("model")} /></label>
+        <label><span>Language <span className="muted">(optional, ISO code)</span></span><input className="field mono" placeholder="auto" maxLength={8} value={f.language} onChange={set("language")} /></label>
         <div className="mcp-acts"><button className="btn-primary" disabled={busy}>Save</button>{v.configured && <button type="button" className="btn" disabled={busy} onClick={off}>Turn off</button>}</div>
       </form>
       <p className="muted small">Saved to ~/.pi/agent/transcribe.json, which the pi-transcribe package also reads, so pi in a terminal uses the same engine.</p>

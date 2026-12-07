@@ -18,6 +18,7 @@ export const platform = (): "android" | "desktop" | "browser" =>
   typeof window === "undefined" ? "browser" : window.PiNative ? "android" : window.__TAURI_INTERNALS__ ? "desktop" : "browser";
 
 const cid = Math.random().toString(36).slice(2, 12);
+let started = false;
 let file: string | null = null;
 let last = "";
 function report(force = false) {
@@ -27,9 +28,8 @@ function report(force = false) {
   last = key;
   api("/api/presence", { cid, file, visible }).catch(() => {});
 }
-export function setPresenceFile(f: string | null | undefined) { file = f || null; report(); }
+export function setPresenceFile(f: string | null | undefined) { file = f || null; if (started) report(); }
 
-let started = false;
 export function startPresence() {
   if (started || typeof window === "undefined") return; started = true;
   const r = () => report();

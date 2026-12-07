@@ -151,10 +151,9 @@ export default function App() {
       try {
         const q = new URLSearchParams(location.search);
         if (q.get("app")) { try { localStorage.setItem("pr-app", "1"); if (q.get("home")) localStorage.setItem("pr-app-home", q.get("home")!); } catch {} }
-        refreshStt();
         const b = await api<{ snap: Snap; side: SB; agents: Agents; health: any; mcp: McpView }>("/api/boot");
         if (dead) return;
-        setAuthed(true); apply(b.snap); setSide(b.side); setAgents(b.agents); setHealth(b.health); setMcp(b.mcp);
+        setAuthed(true); refreshStt(); apply(b.snap); setSide(b.side); setAgents(b.agents); setHealth(b.health); setMcp(b.mcp);
         // Back from an app sign-in: /api/mcp/finish redirects here with the result.
         if (q.get("mcp")) { toast("Connected " + q.get("mcp")); setMcpSheet("servers"); }
         if (q.get("mcp_error")) { toast(q.get("mcp_error")!, "error"); setMcpSheet("servers"); }
