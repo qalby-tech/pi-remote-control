@@ -34,8 +34,26 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     web = webView
     webView.addJavascriptInterface(Bridge(), "PiNative")
+    webView.setDownloadListener { url, ua, cd, mime, _ -> download(url, ua, cd, mime) }
   }
 
+  /** Downloads (Download buttons, attachments) go to the phone's Downloads folder, signed in like the page. */
+  private fun download(url: String, ua: String?, cd: String?, mime: String?) {
+    try {
+      val name = android.webkit.URLUtil.guessFileName(url, cd, mime)
+      val req = android.app.DownloadManager.Request(android.net.Uri.parse(url))
+        .setTitle(name)
+        .setMimeType(mime)
+        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name)
+      android.webkit.CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
+      if (ua != null) req.addRequestHeader("User-Agent", ua)
+      (getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager).enqueue(req)
+      android.widget.Toast.makeText(this, "Downloading $name", android.widget.Toast.LENGTH_SHORT).show()
+    } catch (e: Exception) {
+      android.widget.Toast.makeText(this, "Download failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+    }
+  }
   private fun js(code: String) { runOnUiThread { web?.evaluateJavascript(code, null) } }
   fun deliverToken(t: String) = js("dispatchEvent(new CustomEvent('pi-push-token',{detail:${JSONObject.quote(t)}}))")
   private fun takeIntent(i: Intent?) {

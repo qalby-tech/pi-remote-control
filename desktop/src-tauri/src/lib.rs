@@ -98,6 +98,32 @@ pub fn run() {
                         None => { remember(&nav, url); true }
                     }
                 })
+                // Download buttons save into the Downloads folder and say so, instead of doing nothing.
+                .on_download(|w, event| {
+                    use tauri::webview::DownloadEvent;
+                    match event {
+                        DownloadEvent::Requested { destination, .. } => {
+                            if let Ok(dir) = w.app_handle().path().download_dir() {
+                                let name = destination.file_name().map(|n| n.to_owned()).unwrap_or_else(|| "download".into());
+                                let mut to = dir.join(&name);
+                                let (stem, ext) = (to.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(), to.extension().map(|e| e.to_string_lossy().into_owned()));
+                                let mut n = 1;
+                                while to.exists() { to = dir.join(match &ext { Some(e) => format!("{stem} ({n}).{e}"), None => format!("{stem} ({n})") }); n += 1; }
+                                *destination = to;
+                            }
+                            true
+                        }
+                        DownloadEvent::Finished { path, success, .. } => {
+                            use tauri_plugin_notification::NotificationExt;
+                            let name = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                            let _ = w.app_handle().notification().builder()
+                                .title(if success { "Downloaded" } else { "Download failed" })
+                                .body(name).show();
+                            true
+                        }
+                        _ => true,
+                    }
+                })
                 .on_page_load(move |w, p| {
                     if p.event() == PageLoadEvent::Started {
                         let site = load.state::<Site>().0.lock().unwrap().clone();

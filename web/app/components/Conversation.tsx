@@ -135,7 +135,7 @@ function Shared({ t }: { t: Tool }) {
         {media.map((f) => KIND(f) === "img"
           ? <button key={f} className="shared-img" aria-label={"Open " + base(f)} onClick={() => setLb(imgs.indexOf(f))}><img src={raw(f)} alt={base(f)} loading="lazy" /></button>
           : KIND(f) === "video" ? <video key={f} src={raw(f)} controls playsInline preload="metadata" />
-          : <div key={f} className="shared-audio"><span className="ell">{base(f)}</span><audio src={raw(f)} controls preload="none" /></div>)}
+          : <div key={f} className="shared-audio"><div className="shared-audio-h"><span className="ell">{base(f)}</span><a className="muted small" href={raw(f, true)} download={base(f)}>Download</a></div><audio src={raw(f)} controls preload="metadata" /></div>)}
       </div>}
       {other.map((f) => /\.html?$/i.test(f) ? (
         <div key={f} className="shared-file">

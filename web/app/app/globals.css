@@ -600,3 +600,8 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
   .canvas-dev button { padding: 0 8px; }
 }
 .skill-chip { font-family: var(--mono); font-size: 12px; }
+/* audio players keep a usable width even inside shrink-to-fit rows */
+.shared-audio { width: min(440px, 100%); flex: 1 1 280px; }
+.shared-audio-h { display: flex; align-items: baseline; gap: 10px; }
+.shared-audio-h .ell { flex: 1; min-width: 0; }
+.shared-audio audio { display: block; width: 100%; min-width: 240px; height: 40px; }

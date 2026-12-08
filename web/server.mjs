@@ -717,7 +717,7 @@ const server = http.createServer(async (req, res) => {
         const type = TYPES[ext] || "application/octet-stream";
         const dl = url.searchParams.get("dl") || type === "application/octet-stream";
         const h = { "content-type": type, "cache-control": "private, max-age=300", "x-content-type-options": "nosniff", "content-security-policy": "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'", "accept-ranges": "bytes",
-          "content-disposition": `${dl ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(path.basename(abs))}` };
+          "content-disposition": `${dl ? "attachment" : "inline"}; filename="${path.basename(abs).replace(/[^\x20-\x7e]|["\\]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(path.basename(abs))}` };
         const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
         if (m && (m[1] || m[2])) {
           let start = m[1] ? Number(m[1]) : Math.max(0, st.size - Number(m[2])); let end = m[1] && m[2] ? Math.min(Number(m[2]), st.size - 1) : st.size - 1;
