@@ -107,6 +107,14 @@ export class Conv {
           text = rest;
         }
         const images = Array.isArray(c) ? c.filter((x: any) => x.type === "image").map((x: any) => ({ mime: x.mimeType, data: x.data })) : [];
+        // Loop extensions (Ralph and the like) send a long instruction every iteration: show one quiet line instead.
+        if (/<!--\s*ralph-prompt:/.test(text)) {
+          const it = /iteration\s+(\d+)(?:\s+of\s+(\d+))?/i.exec(text);
+          this.items.push({ kind: "note", key: key(), text: it ? `Ralph loop · iteration ${it[1]}${it[2] ? " of " + it[2] : ""}` : "Ralph loop · next iteration" });
+          const pend = this.items.findIndex((i) => i.kind === "user" && i.pending);
+          if (pend >= 0) this.items.splice(pend, 1);
+          break;
+        }
         // /skill:name expands to the whole SKILL.md inside <skill> tags: show only which skill was used.
         const skills: string[] = [];
         text = text.replace(/<skill\s+name="([^"]+)"[^>]*>[\s\S]*?<\/skill>\s*/g, (_m: string, n: string) => { skills.push(n); return ""; });
