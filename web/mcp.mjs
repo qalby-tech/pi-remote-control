@@ -67,7 +67,7 @@ export function createMcp({ piArgv, spawnOpts = {}, home, log, broadcast, apply 
 
   // ---------- config ----------
   function readCfg() {
-    try { const c = JSON.parse(fs.readFileSync(FILE, "utf8")); c.mcpServers ??= {}; return c; }
+    try { const c = JSON.parse(fs.readFileSync(FILE, "utf8").replace(/^\uFEFF/, "")); c.mcpServers ??= {}; return c; } // Windows tools often add a BOM
     catch (e) { if (e.code === "ENOENT") return { mcpServers: {} }; throw new Error("mcp.json is not valid JSON: " + e.message); }
   }
   function writeCfg(c) {
