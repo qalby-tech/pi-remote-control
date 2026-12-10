@@ -124,6 +124,7 @@ function LoginCard({ login, name, toast }: { login: ProviderLogin; name: string;
       <div className="mcp-sign-h"><b>Signing in to {name}</b><button className="linkish" onClick={cancel}>Cancel</button></div>
       {login.events.map((e, i) => <LoginStep key={i} e={e} toast={toast} />)}
       {login.status === "starting" && <p className="muted small">Starting…</p>}
+      {!p && login.status !== "starting" && login.events.some((e) => e.type === "auth_url") && <PasteBack toast={toast} />}
       {p && p.type === "select" && (
         <div className="set-choices"><p className="small">{p.message}</p>
           {p.options.map((o) => <button key={o.id} className="btn set-choice" disabled={busy} onClick={() => send(o.id)}><b>{o.label}</b>{o.description && <span className="muted small">{o.description}</span>}</button>)}
@@ -140,6 +141,25 @@ function LoginCard({ login, name, toast }: { login: ProviderLogin; name: string;
         </form>
       )}
     </div>
+  );
+}
+
+// After approving, the browser lands on http://localhost:<port>/… which only exists on the machine that runs pi.
+// On a phone or another computer that page does not load: its address, pasted here, finishes the sign-in.
+function PasteBack({ toast }: { toast: Props["toast"] }) {
+  const [v, setV] = useState(""); const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try { await api("/api/providers/finish", { url: v.trim() }); setV(""); } catch (e: any) { toast(e.message, "error"); } finally { setBusy(false); }
+  };
+  return (
+    <form className="path-form" onSubmit={(e) => { e.preventDefault(); if (v.trim()) go(); }}>
+      <label htmlFor="paste-back" className="small">Page did not load after you approved? Copy its address from the browser and paste it here.</label>
+      <div className="set-inline">
+        <input id="paste-back" type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="http://localhost:…/callback?code=…" value={v} onChange={(e) => setV(e.target.value)} />
+        <button className="btn-primary" disabled={busy || !v.trim()}>{busy ? "Finishing…" : "Finish sign-in"}</button>
+      </div>
+    </form>
   );
 }
 

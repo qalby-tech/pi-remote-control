@@ -170,6 +170,8 @@ export default function App() {
         // Back from an app sign-in: /api/mcp/finish redirects here with the result.
         if (q.get("mcp")) { toast("Connected " + q.get("mcp")); setMcpSheet("servers"); }
         if (q.get("mcp_error")) { toast(q.get("mcp_error")!, "error"); setMcpSheet("servers"); }
+        if (q.get("signed_in")) { toast("Signed in to " + q.get("signed_in")); setSettings("providers"); }
+        if (q.get("login_error")) { toast(q.get("login_error")!, "error"); setSettings("providers"); }
         const want = q.get("open");
         if (want) { const s = [...(b.side?.chats || []), ...(b.side?.sessions || [])].find((x) => x.file.toLowerCase() === want.toLowerCase()); open({ kind: s?.kind || "chat", cwd: s?.cwd, sessionFile: want }); }
         if ([...q.keys()].length) history.replaceState(null, "", "/");
@@ -373,10 +375,10 @@ export default function App() {
           {agents && mainId && (
             <button className="rail" aria-label="Agent models" onClick={() => setSheet(true)}>
               <span className="rail-l">Main</span>
-              <span className={"rail-m " + (isLocal(mainId) ? "local" : "cloud")}><i />{prettyModel(mainId, names)}</span>
+              <span className={"rail-m " + (isLocal(mainId) ? "local" : "cloud")}><i /><span className="rail-t">{prettyModel(mainId, names)}</span></span>
               <Arrow className="rail-a" />
               <span className="rail-l">Subagents</span>
-              <span className={"rail-m rail-sub " + subKind}><i />{subLabel}</span>
+              <span className={"rail-m rail-sub " + subKind}><i /><span className="rail-t">{subLabel}</span></span>
             </button>
           )}
           {ctx != null && <div className="ctx" title="Context used"><div className="ctx-bar"><div style={{ width: Math.min(100, ctx) + "%" }} /></div>{Math.round(ctx)}%</div>}

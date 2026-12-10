@@ -754,8 +754,15 @@ const server = http.createServer(async (req, res) => {
     // The desktop and Android apps send the 127.0.0.1 callback here as a page load.
     if (p === "/api/mcp/finish" && req.method === "GET") {
       let to;
-      try { const r = await mcp.finish(url.searchParams.get("u")); to = "/?mcp=" + encodeURIComponent(r.name); }
-      catch (e) { to = "/?mcp_error=" + encodeURIComponent(e.message); }
+      const u = url.searchParams.get("u");
+      try { const r = await mcp.finish(u); to = "/?mcp=" + encodeURIComponent(r.name); }
+      catch (e) {
+        // Not an MCP server's sign-in: a model provider's (OpenAI, Anthropic, …) uses the same kind of address.
+        if (/No sign-in is waiting/.test(e.message)) {
+          try { const r = await providers.finishCallback(u); to = "/?signed_in=" + encodeURIComponent(r.provider); }
+          catch (e2) { to = "/?login_error=" + encodeURIComponent(e2.message); }
+        } else to = "/?mcp_error=" + encodeURIComponent(e.message);
+      }
       res.writeHead(302, { location: to, "cache-control": "no-store" }); return res.end();
     }
     if (p === "/api/health") return json(res, 200, await health());
@@ -880,6 +887,7 @@ const server = http.createServer(async (req, res) => {
     }
     // ---------- providers (from pi) ----------
     if (p === "/api/providers" && req.method === "GET") return json(res, 200, await providers.view());
+    if (p === "/api/providers/finish" && req.method === "POST") { const b = await readJson(req); return json(res, 200, await providers.finishCallback(b.url)); }
     if (p === "/api/providers/login" && req.method === "POST") { const b = await readJson(req); return json(res, 200, await providers.startLogin(b.provider, b.method)); }
     if (p === "/api/providers/answer" && req.method === "POST") { const b = await readJson(req); providers.answer(b.lid, b.value); return json(res, 200, { ok: true }); }
     if (p === "/api/providers/cancel" && req.method === "POST") { providers.cancel((await readJson(req)).lid); return json(res, 200, { ok: true }); }

@@ -71,6 +71,27 @@ export function createProviders({ agentDir, log, broadcast, startLoginAgent, aft
     const w = l.waiters.shift(); if (w) w({ value: String(value) }); else l.answers.push(String(value));
   }
   function cancel(lid) { const l = logins.get(lid); if (l) finish(l, "cancelled"); }
+  // A browser that finished the provider's sign-in lands on http://127.0.0.1:<port>/... (pi's callback
+  // listener, on this machine). The apps forward that address here, and a browser on another device can paste it:
+  // the server opens it locally, so pi receives the code as if the browser had been on this machine.
+  async function finishCallback(raw) {
+    let u; try { u = new URL(String(raw || "").trim()); } catch { throw new Error("That is not an address"); }
+    if (!/^(127\.0\.0\.1|localhost|\[::1\])$/.test(u.hostname)) throw new Error("Expected an address that starts with http://localhost or http://127.0.0.1");
+    const l = [...logins.values()].reverse().find((x) => !x.closed);
+    if (!l) throw new Error("No sign-in is waiting. Start it again.");
+    if (u.searchParams.get("error")) { finish(l, "error", u.searchParams.get("error_description") || u.searchParams.get("error")); throw new Error(l.error); }
+    const target = `http://127.0.0.1:${u.port || 80}${u.pathname}${u.search}`;
+    const r = await fetch(target, { redirect: "manual", signal: AbortSignal.timeout(30000) }).catch(() => null);
+    if (!r) {
+      // Nothing listens there: this provider asks for the code instead, so hand the address to its prompt.
+      answer(l.lid, u.toString());
+    }
+    const t0 = Date.now();
+    while (!l.closed && Date.now() - t0 < 30000) await new Promise((ok) => setTimeout(ok, 300));
+    if (!l.closed) throw new Error("pi has not finished the sign-in yet. Check the Providers tab.");
+    if (l.status !== "done") throw new Error(l.error || "Sign-in failed");
+    return { provider: l.provider, ok: true };
+  }
 
   // ---------- custom OpenAI-compatible endpoints (models.json) ----------
   async function writeModelsJson(mj) {
@@ -161,5 +182,5 @@ export function createProviders({ agentDir, log, broadcast, startLoginAgent, aft
     try { return { text: String(JSON.parse(raw).text ?? "").trim() }; } catch { return { text: raw.trim() }; }
   }
 
-  return { setCatalog, view, startLogin, step, nextAnswer, answer, cancel, addCustom, removeCustom, discover, sttView, sttSave, transcribe };
+  return { setCatalog, view, startLogin, step, nextAnswer, answer, cancel, finishCallback, addCustom, removeCustom, discover, sttView, sttSave, transcribe };
 }
