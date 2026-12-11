@@ -38,7 +38,7 @@ jobs:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: pi remote ${{ github.ref_name }}
           releaseBody: See the README for setup. Install the server on the computer that runs pi, then point these apps at it.
-          releaseDraft: true
+          releaseDraft: false
 
   android:
     runs-on: ubuntu-latest
@@ -89,7 +89,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          draft: true
+          draft: false
           files: pi-remote.apk
       - if: env.HAS_KEY == 'true'
         uses: actions/upload-artifact@v4
