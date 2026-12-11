@@ -1,4 +1,5 @@
 :root {
+  --f-ui: "Onest Variable"; --f-disp: "Unbounded Variable"; --f-mono: "JetBrains Mono Variable";
   --paper: #EEF1F4; --grid: #D9E1EA; --panel: #F7F9FB; --card: #FFFFFF;
   --ink: #18283B; --ink-2: #5B6B7D; --line: #CFD8E3; --line-2: #E4E9EF; --dash: #B9C5D3;
   --mark: #F2D541; --local: #13806F; --local-bg: #E2F2EE; --local-ink: #0E6B5C;

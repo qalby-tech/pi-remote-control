@@ -1,0 +1,96 @@
+name: release
+# Push a tag like v0.5.0 to build the apps and attach them to a GitHub release.
+# Android needs these repository secrets (the job is skipped without them):
+#   ANDROID_KEYSTORE_B64   base64 of your release keystore (.jks)
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, ANDROID_STORE_PASSWORD
+#   GOOGLE_SERVICES_JSON   optional: your Firebase google-services.json, for push on Android
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: desktop/src-tauri }
+      - run: npm ci
+        working-directory: desktop
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: pi remote ${{ github.ref_name }}
+          releaseBody: See the README for setup. Install the server on the computer that runs pi, then point these apps at it.
+          releaseDraft: true
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: env.HAS_KEY == 'true'
+        uses: android-actions/setup-android@v3
+      - if: env.HAS_KEY == 'true'
+        run: sdkmanager "ndk;27.0.12077973" "platforms;android-35" "build-tools;35.0.0"
+      - if: env.HAS_KEY == 'true'
+        uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - if: env.HAS_KEY == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android" }
+      - if: env.HAS_KEY == 'true'
+        name: Firebase config (optional)
+        env: { GS: "${{ secrets.GOOGLE_SERVICES_JSON }}" }
+        run: |
+          if [ -n "$GS" ]; then
+            mkdir -p desktop/src-tauri/gen/android/app/src/main/assets
+            printf '%s' "$GS" > desktop/src-tauri/gen/android/app/src/main/assets/google-services.json
+          fi
+      - if: env.HAS_KEY == 'true'
+        working-directory: desktop
+        env: { NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/27.0.12077973" }
+        run: npm ci && npx tauri android build --apk
+      - if: env.HAS_KEY == 'true'
+        name: Sign
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SP: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > release.jks
+          APK=$(find desktop/src-tauri/gen/android/app/build/outputs/apk -name '*release*unsigned*.apk' | head -n1)
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f 4 "$APK" aligned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks release.jks --ks-key-alias "$ALIAS" --ks-pass env:SP --key-pass env:KP --out pi-remote.apk aligned.apk
+          rm release.jks
+      - if: env.HAS_KEY == 'true' && github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: true
+          files: pi-remote.apk
+      - if: env.HAS_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: pi-remote-android, path: pi-remote.apk }

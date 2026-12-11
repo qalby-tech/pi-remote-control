@@ -38,9 +38,13 @@
   const KEY = "pi-remote-server";
   // The server page gets this page's address (home) so Settings can bring you back here to change servers.
   const open = (u) => { const url = new URL(u); url.searchParams.set("app", "1"); url.searchParams.set("home", location.origin + location.pathname); location.replace(url.toString()); };
-  const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || window.PI_DEFAULT_SERVER || null;
+  // Settings → This device sends ?server=<origin> to switch servers.
+  const asked = (() => { try { const v = new URLSearchParams(location.search).get("server"); return v ? new URL(v).origin : null; } catch { return null; } })();
+  if (asked) { try { localStorage.setItem(KEY, asked); } catch {} }
+  const saved = asked || (() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || window.PI_DEFAULT_SERVER || null;
   const reset = new URLSearchParams(location.search).has("setup");
-  if (saved && !reset) open(saved);
+  if (asked) open(asked);
+  else if (saved && !reset) open(saved);
   else {
     document.getElementById("busy").hidden = true;
     document.getElementById("setup").hidden = false;

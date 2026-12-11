@@ -282,11 +282,34 @@ function NotifyPane({ toast }: { toast: Props["toast"] }) {
 
 // ---------------- this device (apps) ----------------
 function DevicePane() {
+  const [v, setV] = useState(location.origin);
+  const [err, setErr] = useState("");
+  const inApp = (() => { try { return localStorage.getItem("pr-app") === "1" || "__TAURI_INTERNALS__" in window || "PiNative" in window; } catch { return false; } })();
   const home = (() => { try { return localStorage.getItem("pr-app-home"); } catch { return null; } })();
+  const go = () => {
+    let s = v.trim();
+    if (s && !/^https?:\/\//i.test(s)) s = "https://" + s;
+    let u: URL; try { u = new URL(s); } catch { setErr("That is not a web address. Example: https://pi.example.com"); return; }
+    if (u.origin === location.origin) { setErr("You are already on this server."); return; }
+    if (inApp) {
+      // The app's start page keeps the server address; send the new one there so the app opens it from now on.
+      // Older apps did not pass their start page: the Tauri start page lives at tauri.localhost (Windows, Android) or tauri://localhost.
+      const start = home || (/Windows|Android/i.test(navigator.userAgent) ? "http://tauri.localhost/" : "tauri://localhost/");
+      location.href = start + "?setup&server=" + encodeURIComponent(u.origin); // older start pages show their connect form
+    } else location.href = u.origin;
+  };
   return (
     <section className="set-pane">
-      <p className="small">Server: <b>{location.host}</b></p>
-      {home ? <a className="btn" href={home + "?setup"}>Change server</a> : <p className="muted small">Update the app to change servers from here.</p>}
+      <p className="small">Connected to <b>{location.host}</b></p>
+      <form className="path-form" onSubmit={(e) => { e.preventDefault(); go(); }}>
+        <label htmlFor="srv" className="small">Switch to another pi remote server</label>
+        <div className="set-inline">
+          <input id="srv" type="text" inputMode="url" autoComplete="url" spellCheck={false} value={v} onChange={(e) => { setV(e.target.value); setErr(""); }} />
+          <button className="btn-primary" disabled={!v.trim()}>Switch</button>
+        </div>
+        {err && <p className="err small" role="alert">{err}</p>}
+      </form>
+      {inApp && home && <a className="btn btn-sm" href={home + "?setup"}>Open the app's connect screen</a>}
     </section>
   );
 }

@@ -89,6 +89,9 @@ class Pi {
     log("spawn pi", this.id, "in", cwd, extraArgs.join(" "));
     const p = spawn(cmd, args, { ...piSpawnOpts, cwd, env: { ...process.env, FORCE_COLOR: "0", PI_REMOTE_URL: `http://127.0.0.1:${PORT}`, PI_REMOTE_TOKEN: AGENT_TOKEN, PI_REMOTE_AGENT: this.id }, windowsHide: true });
     this.proc = p; this.status = "running"; this.buf = ""; this.stderr = [];
+    // pi that fails to start (not installed, bad config) must not take the server down with it.
+    p.on("error", (e) => { log("pi failed to start", this.id, e.message); this.stderr.push(String(e.message)); });
+    p.stdin.on("error", (e) => log("pi stdin", this.id, e.code || e.message));
     p.stdout.setEncoding("utf8");
     p.stdout.on("data", (chunk) => {
       this.buf += chunk;
