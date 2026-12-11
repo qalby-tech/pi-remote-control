@@ -1,15 +1,25 @@
 export class AuthError extends Error {}
 
-/** The chat process this page shows; the server routes commands to it. */
-let agent = "";
+/** The chat this page shows: its process and its session file. The server routes commands to that chat,
+ *  reopening it if its process was closed, and says so in x-agent-now. */
+let agent = "", session = "";
+let onMoved: ((id: string) => void) | null = null;
 export const setAgent = (id: string) => { agent = id || ""; };
+export const setSession = (file?: string | null) => { session = file || ""; };
+export const onAgentMoved = (f: ((id: string) => void) | null) => { onMoved = f; };
 export const currentAgent = () => agent;
+const chatHeaders = (): Record<string, string> => ({ ...(agent ? { "x-agent": agent } : {}), ...(session ? { "x-session": encodeURIComponent(session) } : {}) });
+function moved(r: Response) {
+  const now = r.headers.get("x-agent-now");
+  if (now && now !== agent) { agent = now; onMoved?.(now); }
+}
 
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
-  const h: Record<string, string> = agent ? { "x-agent": agent } : {};
+  const h = chatHeaders();
   const r = await fetch(path, body === undefined ? { cache: "no-store", headers: h } : {
     method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(body),
   });
+  moved(r);
   if (r.status === 401) throw new AuthError("login required");
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
@@ -23,7 +33,8 @@ export async function cmd<T = any>(c: Record<string, unknown>): Promise<T> {
 }
 
 export async function upload(file: File): Promise<{ path: string; rel: string }> {
-  const r = await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: agent ? { "x-agent": agent } : {} });
+  const r = await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: chatHeaders() });
+  moved(r);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Upload failed");
   return j;

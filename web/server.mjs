@@ -1,7 +1,6 @@
-// pi-remote: a Claude-style web front end for the pi coding agent (RPC mode).
+// pi-remote: a web front end for the pi coding agent (RPC mode).
 // No dependencies: Node 22 built-ins only. Events go to the browser over SSE,
-// commands come back as POST /api/cmd. One pi process; chats share one scratch folder,
-// so switching between them is a switch_session call instead of a restart.
+// commands come back as POST /api/cmd. One pi process per open chat (up to maxAgents).
 import http from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -291,6 +290,30 @@ async function listFolders() {
 // ---------- opening sessions without restarting pi ----------
 async function waitReady(a = pi) { const st = await a.data({ type: "get_state" }, 60000); a.file = st?.sessionFile || a.file; return st; }
 // A working chat is left alone: a new or other chat gets its own process.
+// The process for the chat a request names. See the comment where it is used.
+async function agentOf(req) {
+  const id = String(req.headers["x-agent"] || "");
+  let file = ""; try { file = path.resolve(decodeURIComponent(String(req.headers["x-session"] || ""))); } catch {}
+  if (file && (!norm(file).startsWith(norm(SESS_ROOT) + path.sep) || !file.endsWith(".jsonl"))) file = "";
+  const named = id ? pool.get(id) : null;
+  if (named?.proc) {
+    if (!file || (named.file && norm(named.file) === norm(file))) return named;
+    // Ask pi: a.file can lag behind new_session, and ids restart with the server, so an old page's id may be another chat.
+    const sf = (await named.data({ type: "get_state" }).catch(() => null))?.sessionFile;
+    if (sf) named.file = sf;
+    if (!sf || norm(sf) === norm(file)) return named;
+  }
+  if (file) {
+    const a = agentFor(file);
+    if (a) return a;
+    if (fs.existsSync(file)) {
+      const meta = await sessionMeta(file, await fsp.stat(file)).catch(() => null);
+      log("reopening closed chat", file);
+      return spawnAgent(meta?.cwd && fs.existsSync(meta.cwd) ? meta.cwd : CHATS_ROOT, ["--session", file]);
+    }
+  }
+  return id ? null : pi; // no x-agent at all: an old page or a script, so use the chat on screen as before
+}
 async function spawnAgent(cwd, args, show = true) { const a = new Pi(); pool.set(a.id, a); a.start(cwd, args); await waitReady(a); if (show) focus(a); return a; }
 // Every plain chat gets its own folder under chats\, so files from different chats never mix.
 function chatDir() {
@@ -675,9 +698,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 404, { error: "not found" });
     }
     if (!authed(req)) return json(res, 401, { error: "login required" });
-    // The page names the chat it shows (x-agent); commands go to that chat's process.
-    const named = pool.get(String(req.headers["x-agent"] || ""));
-    const ag = named && named.proc ? named : pi;
+    // The page names the chat it shows: its process (x-agent) and its session file (x-session). Routes that act on
+    // a chat get that chat's process, reopened from the session file if it was closed. They never fall through to
+    // another chat: a message typed in one chat must not land in whichever chat another device opened last.
+    const wantAg = /^\/api\/(activity|preview$|snapshot$|cmd$|mode$|upload$)/.test(p) || (p === "/api/agents" && req.method === "POST");
+    const ag = wantAg ? await agentOf(req) : pi;
+    if (!ag) return json(res, 409, { error: "This chat was closed. Open it again from the list.", reopen: true });
+    if (wantAg && ag.id !== String(req.headers["x-agent"] || "")) res.setHeader("x-agent-now", ag.id);
 
     if (p === "/api/events") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no", connection: "keep-alive" });

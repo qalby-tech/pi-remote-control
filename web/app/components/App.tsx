@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, AuthError, cmd, currentAgent, prettyModel, setAgent, short, upload } from "@/lib/api";
+import { api, AuthError, cmd, currentAgent, onAgentMoved, prettyModel, setAgent, setSession, short, upload } from "@/lib/api";
 import { Conv } from "@/lib/conv";
 import type { Agents, McpView, PreviewView, ProviderLogin, Session, Sidebar as SB, SttView } from "@/lib/types";
 import Conversation from "./Conversation";
@@ -93,6 +93,7 @@ export default function App() {
     setState(s.state); setStreaming(!!s.state?.isStreaming); setCwd(s.cwd); setKind(s.kind);
     setLevels(s.levels); setCtx(s.ctx); setQueued([]); setMode(s.mode || "auto");
     if (s.aid) setAgent(s.aid);
+    setSession(s.state?.sessionFile);
     setStatuses(s.statuses || {});
     setCanvas(s.preview || null); if (!s.preview) setCanvasOn(false);
     setReqs([]);
@@ -121,7 +122,9 @@ export default function App() {
     const h = (e: Event) => api<PreviewView>("/api/preview", { path: (e as CustomEvent).detail }).then((v) => { setCanvas(v); setCanvasOn(true); setCanvasKey((k) => k + 1); }).catch(guard);
     addEventListener("pi-preview", h); return () => removeEventListener("pi-preview", h);
   }, [guard]);
-  useEffect(() => { setPresenceFile(state?.sessionFile); }, [state?.sessionFile]);
+  useEffect(() => { setPresenceFile(state?.sessionFile); if (state?.sessionFile) setSession(state.sessionFile); }, [state?.sessionFile]);
+  // The server reopened this chat in a new process (the old one was closed): pick up its events from now on.
+  useEffect(() => { onAgentMoved(() => resyncRef.current()); return () => onAgentMoved(null); }, []);
 
   // ---- events from pi ----
   const onEvent = useCallback((e: any) => {
@@ -388,7 +391,7 @@ export default function App() {
           footer={reqs.map((r) => <McpRequestCard key={r.rid} r={r} toast={toast} onChange={(n) => setReqs((cur) => cur.map((x) => (x.rid === n.rid ? n : x)))} />)}
           empty={
           <div className="empty">
-            {opening ? <p className="muted">Opening</p> : kind === "project"
+            {opening ? <p className="muted opening"><span className="spin" />Opening</p> : kind === "project"
               ? <><h2>{projName}</h2><p className="muted mono-path">{cwd}</p></>
               : <><h2>New chat</h2><p className="muted">Scratch folder, your projects stay untouched.</p></>}
           </div>} />
