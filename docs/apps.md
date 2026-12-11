@@ -41,4 +41,4 @@ window.PI_DEFAULT_SERVER = "https://pi.example.com";
 
 ## Releases from GitHub Actions
 
-Pushing a tag like `v0.5.0` runs `.github/workflows/release.yml`: it builds the Windows and Linux apps and attaches them to a draft release. The Android job runs when these repository secrets exist: `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`, and optionally `GOOGLE_SERVICES_JSON` for push.
+Pushing a tag like `v0.5.4` runs `.github/workflows/release.yml`: it builds the Windows and Linux apps and publishes them in a release. The full process is in [Releasing](project/releasing.md). The Android job runs when these repository secrets exist: `ANDROID_KEYSTORE_B64`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_STORE_PASSWORD`, and optionally `GOOGLE_SERVICES_JSON` for push.

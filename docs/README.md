@@ -8,3 +8,13 @@
 - [Running as a service](service.md): start with the computer
 - [Making games](games.md): Phaser and Aseprite
 - [How it works](how-it-works.md): architecture, layout, security
+
+## For contributors and agents
+
+Start with [AGENTS.md](../AGENTS.md). The project docs are:
+
+- [Overview](project/overview.md): what it is, who it is for, current state
+- [Architecture](project/architecture.md): the parts, the HTTP API, files on disk, security
+- [Development](project/development.md): running from a clone, checking a change, conventions
+- [Releasing](project/releasing.md): tags, CI, signing, secrets
+- [Roadmap](project/roadmap.md): known issues, backlog, open decisions

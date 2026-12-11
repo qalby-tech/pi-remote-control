@@ -68,6 +68,7 @@ Details, options and updating: [docs/install.md](docs/install.md).
 | [Running as a service](docs/service.md) | Start with the computer |
 | [Making games](docs/games.md) | Phaser games and Aseprite sprites |
 | [How it works](docs/how-it-works.md) | Architecture, repository layout, security |
+| [Contributing](AGENTS.md) | Project docs for contributors and agents: architecture, API, releasing, roadmap |
 
 ## License
 
