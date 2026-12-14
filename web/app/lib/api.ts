@@ -9,17 +9,18 @@ export const setSession = (file?: string | null) => { session = file || ""; };
 export const onAgentMoved = (f: ((id: string) => void) | null) => { onMoved = f; };
 export const currentAgent = () => agent;
 const chatHeaders = (): Record<string, string> => ({ ...(agent ? { "x-agent": agent } : {}), ...(session ? { "x-session": encodeURIComponent(session) } : {}) });
-function moved(r: Response) {
+// Ignore the answer to a request sent for another chat: the page switched chats while it was in flight.
+function moved(r: Response, sentFor: string) {
   const now = r.headers.get("x-agent-now");
-  if (now && now !== agent) { agent = now; onMoved?.(now); }
+  if (now && now !== agent && sentFor === session) { agent = now; onMoved?.(now); }
 }
 
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
-  const h = chatHeaders();
+  const h = chatHeaders(), sentFor = session;
   const r = await fetch(path, body === undefined ? { cache: "no-store", headers: h } : {
     method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify(body),
   });
-  moved(r);
+  moved(r, sentFor);
   if (r.status === 401) throw new AuthError("login required");
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.statusText);
@@ -33,8 +34,9 @@ export async function cmd<T = any>(c: Record<string, unknown>): Promise<T> {
 }
 
 export async function upload(file: File): Promise<{ path: string; rel: string }> {
+  const sentFor = session;
   const r = await fetch("/api/upload?name=" + encodeURIComponent(file.name), { method: "POST", body: file, headers: chatHeaders() });
-  moved(r);
+  moved(r, sentFor);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Upload failed");
   return j;

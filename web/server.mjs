@@ -291,7 +291,7 @@ async function listFolders() {
 async function waitReady(a = pi) { const st = await a.data({ type: "get_state" }, 60000); a.file = st?.sessionFile || a.file; return st; }
 // A working chat is left alone: a new or other chat gets its own process.
 // The process for the chat a request names. See the comment where it is used.
-async function agentOf(req) {
+async function agentOf(req, reopen = true) {
   const id = String(req.headers["x-agent"] || "");
   let file = ""; try { file = path.resolve(decodeURIComponent(String(req.headers["x-session"] || ""))); } catch {}
   if (file && (!norm(file).startsWith(norm(SESS_ROOT) + path.sep) || !file.endsWith(".jsonl"))) file = "";
@@ -306,12 +306,14 @@ async function agentOf(req) {
   if (file) {
     const a = agentFor(file);
     if (a) return a;
-    if (fs.existsSync(file)) {
+    if (reopen && fs.existsSync(file)) {
       const meta = await sessionMeta(file, await fsp.stat(file)).catch(() => null);
       log("reopening closed chat", file);
-      return spawnAgent(meta?.cwd && fs.existsSync(meta.cwd) ? meta.cwd : CHATS_ROOT, ["--session", file]);
+      // Not focused: only /api/open changes the chat on screen.
+      return spawnAgent(meta?.cwd && fs.existsSync(meta.cwd) ? meta.cwd : CHATS_ROOT, ["--session", file], false);
     }
   }
+  if (file && !reopen) return null;
   return id ? null : pi; // no x-agent at all: an old page or a script, so use the chat on screen as before
 }
 async function spawnAgent(cwd, args, show = true) { const a = new Pi(); pool.set(a.id, a); a.start(cwd, args); await waitReady(a); if (show) focus(a); return a; }
@@ -701,9 +703,16 @@ const server = http.createServer(async (req, res) => {
     // The page names the chat it shows: its process (x-agent) and its session file (x-session). Routes that act on
     // a chat get that chat's process, reopened from the session file if it was closed. They never fall through to
     // another chat: a message typed in one chat must not land in whichever chat another device opened last.
+    // Only routes that act on the chat reopen a closed one. Polls (activity, snapshot) never do: a page that is
+    // switching chats still polls with the old chat's headers, and reopening that chat would undo the switch.
     const wantAg = /^\/api\/(activity|preview$|snapshot$|cmd$|mode$|upload$)/.test(p) || (p === "/api/agents" && req.method === "POST");
-    const ag = wantAg ? await agentOf(req) : pi;
-    if (!ag) return json(res, 409, { error: "This chat was closed. Open it again from the list.", reopen: true });
+    const reopen = wantAg && !/^\/api\/(activity|snapshot$)/.test(p);
+    const ag = wantAg ? await agentOf(req, reopen) : pi;
+    if (!ag) {
+      if (p === "/api/snapshot") return json(res, 200, null);
+      if (p === "/api/activity") return json(res, 200, { jobs: [] });
+      return json(res, 409, { error: "This chat was closed. Open it again from the list.", reopen: true });
+    }
     if (wantAg && ag.id !== String(req.headers["x-agent"] || "")) res.setHeader("x-agent-now", ag.id);
 
     if (p === "/api/events") {
