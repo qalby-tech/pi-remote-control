@@ -18,6 +18,11 @@
   button { margin-top: 14px; width: 100%; font: inherit; font-weight: 600; padding: 11px; border-radius: 10px; border: 0; background: var(--btn); color: var(--btn-ink); cursor: pointer; }
   .err { color: var(--bad); min-height: 1.5em; margin-top: 10px; font-size: 14px; }
   #busy { text-align: center; color: var(--ink-2); }
+  .ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .addr { font-family: ui-monospace, monospace; font-size: 13px; color: var(--ink); word-break: break-all; }
+  .spin { display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid var(--ink-2); border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 </style>
 <body>
 <p id="busy">Connecting…</p>
@@ -32,19 +37,54 @@
     <div class="err" id="err" role="alert"></div>
   </form>
 </main>
+<main id="offline" hidden>
+  <div class="logo" aria-hidden="true">π</div>
+  <h1>Can't reach your computer</h1>
+  <p>The phone has no connection to <span class="addr" id="off-addr"></span>. This is usually the network: try Wi‑Fi, or turn a VPN on or off. pi remote opens by itself as soon as the computer answers.</p>
+  <p id="off-state" role="status"><span class="spin" aria-hidden="true"></span>Trying again…</p>
+  <button type="button" id="off-now">Try now</button>
+  <button type="button" class="ghost" id="off-change">Change server</button>
+</main>
 <!-- Optional, not in git: server.js may set window.PI_DEFAULT_SERVER for a build made for one server. -->
 <script src="server.js" onerror="void 0"></script>
 <script>
   const KEY = "pi-remote-server";
   // The server page gets this page's address (home) so Settings can bring you back here to change servers.
-  const open = (u) => { const url = new URL(u); url.searchParams.set("app", "1"); url.searchParams.set("home", location.origin + location.pathname); location.replace(url.toString()); };
+  const go = (u) => { const url = new URL(u); url.searchParams.set("app", "1"); url.searchParams.set("home", location.origin + location.pathname); location.replace(url.toString()); };
+  // Check the server answers before leaving this page: a failed navigation would end on the system's error page
+  // (or a black screen while it hangs), with no way back. The check only needs any answer, so no-cors is enough.
+  // An http server can't be checked from this https page (mixed content), so it is opened directly.
+  const reachable = async (origin) => {
+    if (location.protocol === "https:" && origin.startsWith("http:")) return true;
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+    try { await fetch(origin + "/api/health", { mode: "no-cors", cache: "no-store", signal: ac.signal }); return true; }
+    catch { return false; } finally { clearTimeout(t); }
+  };
+  let tries = 0, timer = 0, checking = false;
+  const show = (id) => { for (const x of ["busy", "setup", "offline"]) document.getElementById(x).hidden = x !== id; };
+  const open = async (origin) => {
+    if (checking) return; checking = true; clearTimeout(timer);
+    const st = document.getElementById("off-state");
+    if (!document.getElementById("offline").hidden) st.innerHTML = '<span class="spin" aria-hidden="true"></span>Checking…';
+    const ok = await reachable(origin); checking = false;
+    if (ok) { go(origin); return; }
+    tries++; show("offline"); document.getElementById("off-addr").textContent = new URL(origin).host;
+    const wait = Math.min(15, 2 ** Math.min(tries, 4)); // 2, 4, 8, 15, 15… seconds
+    st.innerHTML = '<span class="spin" aria-hidden="true"></span>Trying again in ' + wait + ' s';
+    timer = setTimeout(() => open(origin), wait * 1000);
+    document.getElementById("off-now").onclick = () => open(origin);
+    document.getElementById("off-change").onclick = () => { clearTimeout(timer); location.replace(location.pathname + "?setup"); };
+  };
+  // Back online, or back to the app: try at once instead of waiting for the timer.
+  const again = () => { const o = window.__piTarget; if (o && !document.getElementById("offline").hidden && document.visibilityState === "visible") open(o); };
+  addEventListener("online", again); document.addEventListener("visibilitychange", again);
   // Settings → This device sends ?server=<origin> to switch servers.
   const asked = (() => { try { const v = new URLSearchParams(location.search).get("server"); return v ? new URL(v).origin : null; } catch { return null; } })();
   if (asked) { try { localStorage.setItem(KEY, asked); } catch {} }
   const saved = asked || (() => { try { return localStorage.getItem(KEY); } catch { return null; } })() || window.PI_DEFAULT_SERVER || null;
   const reset = new URLSearchParams(location.search).has("setup");
-  if (asked) open(asked);
-  else if (saved && !reset) open(saved);
+  if (asked) { window.__piTarget = asked; open(asked); }
+  else if (saved && !reset) { window.__piTarget = saved; open(saved); }
   else {
     document.getElementById("busy").hidden = true;
     document.getElementById("setup").hidden = false;
@@ -57,7 +97,7 @@
       if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
       let u; try { u = new URL(v); } catch { document.getElementById("err").textContent = "That is not a web address. Example: https://pi.example.com"; return; }
       try { localStorage.setItem(KEY, u.origin); } catch {}
-      open(u.origin);
+      window.__piTarget = u.origin; show("busy"); open(u.origin);
     });
   }
 </script>

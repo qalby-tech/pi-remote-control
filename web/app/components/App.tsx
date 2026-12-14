@@ -25,6 +25,8 @@ const toB64 = (f: File) => new Promise<string>((res, rej) => { const r = new Fil
 
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
+  // No answer from the server while starting (the phone lost the network): show it and keep trying.
+  const [offline, setOffline] = useState(false); const [bootTry, setBootTry] = useState(0);
   const conv = useMemo(() => new Conv(), []);
   const [state, setState] = useState<any>(null);
   const [cwd, setCwd] = useState(""); const [kind, setKind] = useState<"chat" | "project">("chat");
@@ -169,7 +171,7 @@ export default function App() {
         if (q.get("app")) { try { localStorage.setItem("pr-app", "1"); if (q.get("home")) localStorage.setItem("pr-app-home", q.get("home")!); } catch {} }
         const b = await api<{ snap: Snap; side: SB; agents: Agents; health: any; mcp: McpView }>("/api/boot");
         if (dead) return;
-        setAuthed(true); refreshStt(); apply(b.snap); setSide(b.side); setAgents(b.agents); setHealth(b.health); setMcp(b.mcp);
+        setOffline(false); setAuthed(true); refreshStt(); apply(b.snap); setSide(b.side); setAgents(b.agents); setHealth(b.health); setMcp(b.mcp);
         // Back from an app sign-in: /api/mcp/finish redirects here with the result.
         if (q.get("mcp")) { toast("Connected " + q.get("mcp")); setMcpSheet("servers"); }
         if (q.get("mcp_error")) { toast(q.get("mcp_error")!, "error"); setMcpSheet("servers"); }
@@ -178,10 +180,22 @@ export default function App() {
         const want = q.get("open");
         if (want) { const s = [...(b.side?.chats || []), ...(b.side?.sessions || [])].find((x) => x.file.toLowerCase() === want.toLowerCase()); open({ kind: s?.kind || "chat", cwd: s?.cwd, sessionFile: want }); }
         if ([...q.keys()].length) history.replaceState(null, "", "/");
-      } catch (e) { if (e instanceof AuthError) setAuthed(false); else { setAuthed(true); guard(e); } }
+      } catch (e) {
+        if (dead) return;
+        if (e instanceof AuthError) setAuthed(false);
+        else if (e instanceof TypeError) { setOffline(true); setTimeout(() => !dead && setBootTry((n) => n + 1), 4000); } // network
+        else { setAuthed(true); guard(e); }
+      }
     })();
     return () => { dead = true; };
-  }, [authed === false]); // eslint-disable-line
+  }, [authed === false, bootTry]); // eslint-disable-line
+  useEffect(() => {
+    if (!offline) return;
+    const again = () => setBootTry((n) => n + 1);
+    addEventListener("online", again); return () => removeEventListener("online", again);
+  }, [offline]);
+  // Keep a copy of the app on the device so it opens without a network (see public/sw.js).
+  useEffect(() => { try { navigator.serviceWorker?.register("/sw.js").catch(() => {}); } catch {} }, []);
   useEffect(() => {
     if (!authed) return;
     let lastMsg = Date.now(), tick = Date.now(), dropped = false, dead = false;
@@ -345,7 +359,12 @@ export default function App() {
   const planReady = mode === "plan" && !streaming && lastItem?.kind === "assistant" && !lastItem.live && lastItem.blocks.some((b) => b?.type === "text");
   const current: Session | null = state?.sessionFile && state?.messageCount ? { file: state.sessionFile, cwd, title, mtime: Date.now(), kind } : null;
 
-  if (authed === null) return <div className="boot grid-bg"><span className="logo big boot-logo" aria-hidden="true">π</span></div>;
+  if (authed === null) return (
+    <div className="boot grid-bg">
+      <span className="logo big boot-logo" aria-hidden="true">π</span>
+      {offline && <p className="boot-off" role="status"><span className="spin" />No connection. Trying again…</p>}
+    </div>
+  );
   if (!authed) return <Login onOk={() => setAuthed(null)} />;
 
   return (
