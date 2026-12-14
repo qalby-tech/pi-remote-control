@@ -29,6 +29,7 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
   const ta = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
+  const sttAbort = useRef<AbortController | null>(null);
   const [narrow, setNarrow] = useState(false);
   useEffect(() => { const q = matchMedia("(max-width: 480px)"); const f = () => setNarrow(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
 
@@ -52,7 +53,7 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
 
   async function mic() {
     if (rec === "rec") { recorder.current?.stop(); return; }
-    if (rec === "busy") return;
+    if (rec === "busy") { sttAbort.current?.abort(); return; } // tap again to give up on a stuck upload
     if (!navigator.mediaDevices?.getUserMedia) return toast("No microphone in this browser", "error");
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
@@ -66,12 +67,28 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
       clearInterval(tick); stream.getTracks().forEach((t) => t.stop()); setRec("busy");
       try {
         const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
-        const res = await fetch("/api/stt", { method: "POST", headers: { "content-type": blob.type }, body: blob });
+        // On a phone the upload can stall when the network drops, and fetch then waits forever. Give each try a
+        // deadline (longer for longer recordings), try once more after a network error, and let a tap on the mic
+        // cancel. The recording stays in memory until it is transcribed or given up on.
+        const ac = new AbortController(); sttAbort.current = ac;
+        const send = async () => {
+          const tc = new AbortController(), stop = () => tc.abort();
+          const timer = setTimeout(stop, 45000 + Math.round(blob.size / 20)); ac.signal.addEventListener("abort", stop);
+          try { return await fetch("/api/stt", { method: "POST", headers: { "content-type": blob.type }, body: blob, signal: tc.signal }); }
+          finally { clearTimeout(timer); ac.signal.removeEventListener("abort", stop); }
+        };
+        let res: Response;
+        try { res = await send(); }
+        catch (e: any) {
+          if (ac.signal.aborted) throw new Error("Transcription cancelled");
+          try { res = await send(); }
+          catch { throw new Error(ac.signal.aborted ? "Transcription cancelled" : "The recording didn't reach the computer. Check the connection and record again."); }
+        }
         const j = await res.json(); if (!res.ok) throw new Error(j.detail || j.error || "Transcription failed");
         if (j.text) setText((v) => (v ? v.replace(/\s*$/, " ") : "") + j.text);
         else toast("No speech found");
       } catch (e: any) { toast(e.message, "error"); }
-      finally { setRec("idle"); setSecs(0); ta.current?.focus(); }
+      finally { sttAbort.current = null; setRec("idle"); setSecs(0); ta.current?.focus(); }
     };
     recorder.current = r; r.start(); setRec("rec");
   }
@@ -131,7 +148,7 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
           </ul>
         )}
         <label htmlFor="msg" className="sr">Message</label>
-        <textarea id="msg" ref={ta} rows={1} value={text} placeholder={rec === "rec" ? `Listening… ${secs} s` : rec === "busy" ? "Transcribing…" : "Message pi"}
+        <textarea id="msg" ref={ta} rows={1} value={text} placeholder={rec === "rec" ? `Listening… ${secs} s` : rec === "busy" ? "Transcribing… (tap the mic to cancel)" : "Message pi"}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => { const imgs = [...e.clipboardData.files]; if (imgs.length) { e.preventDefault(); add(imgs); } }}
           role="combobox" aria-expanded={menu} aria-controls="cmd-menu" aria-autocomplete="list" aria-activedescendant={menu ? "cmd-" + pick : undefined}
