@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, ago } from "@/lib/api";
 import type { McpView, Sidebar as SB, Session } from "@/lib/types";
 import { stateKind, stateText } from "./McpSheet";
-import { Chevron, Close, Folder, Gear, Pencil, Plus, Trash } from "./Icons";
+import { Chevron, Close, Folder, Gear, Pencil, Plus, TerminalIcon, Trash } from "./Icons";
 
 type Props = {
   data: SB | null; mcp: McpView | null; onMcp: (tab: "servers" | "add") => void; currentFile?: string; currentCwd?: string;
@@ -30,6 +30,24 @@ export default function Sidebar({ data, mcp, onMcp, currentFile, currentCwd, onl
       <button className="btn-primary" onClick={onNewChat}><Plus size={15} />New chat</button>
 
       <nav className="side-scroll">
+        {!!data?.terminal?.length && <>
+          <div className="side-h"><h2>In terminal</h2></div>
+          <ul className="list">
+            {data.terminal.map((t) => {
+              const active = same(t.file || "", currentFile);
+              const where = t.cwd.split(/[\\/]/).pop();
+              return (
+                <li key={t.id} className="row">
+                  <button className={"item term-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined} title={t.cwd}
+                    onClick={() => onOpen({ file: t.file || "", cwd: t.cwd, kind: t.kind, title: t.name, mtime: Date.now() })}>
+                    <TerminalIcon size={14} /><span className="ell">{t.name}</span>
+                    {t.running ? <span className="when running" title="Working"><span className="spin" />Working</span> : <span className="when ell">{where}</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>}
         <div className="side-h">
           <h2>Projects</h2>
           <button className="ibtn ibtn-sm" aria-label="Add project" onClick={() => setAdding(true)}><Plus size={13} /></button>
@@ -109,7 +127,7 @@ function SessionRow({ s, active, onOpen, onDelete, onRename }: { s: Session; act
   return (
     <li className="row">
       <button className={"item" + (active ? " active" : "")} onClick={() => onOpen(s)} onDoubleClick={() => setEdit(s.title)} aria-current={active ? "page" : undefined}>
-        <span className="ell">{s.title}</span>
+        {s.terminal && <span className="term-dot" title="Open in a terminal"><TerminalIcon size={12} /></span>}<span className="ell">{s.title}</span>
         {s.running ? <span className="when running" title="Working"><span className="spin" />Working</span> : <span className="when">{ago(s.mtime)}</span>}
       </button>
       <button className="row-ren" aria-label={"Rename " + s.title} onClick={() => setEdit(s.title)}><Pencil size={14} /></button>
@@ -118,36 +136,130 @@ function SessionRow({ s, active, onOpen, onDelete, onRename }: { s: Session; act
   );
 }
 
+type Dir = { name: string; path: string; at?: number };
+const SEP = /[\\/]/;
+const looksLikePath = (v: string) => /^(~|\/|\\|[a-zA-Z]:)/.test(v);
+// "C:\Users\kamil\Desktop" -> C:\ · Users · kamil · Desktop, each with the path up to it.
+function crumbs(p: string) {
+  const win = /^[a-zA-Z]:/.test(p), sep = win ? "\\" : "/";
+  const parts = p.split(SEP).filter(Boolean);
+  const out: { name: string; path: string }[] = [];
+  let acc = win ? "" : "/";
+  parts.forEach((part, i) => {
+    acc = win ? (i === 0 ? part + sep : acc + (acc.endsWith(sep) ? "" : sep) + part) : acc + (acc.endsWith("/") ? "" : "/") + part;
+    out.push({ name: i === 0 && win ? part + sep : part, path: acc });
+  });
+  return out;
+}
+
+// Pick a folder: browse from home or a drive, type a path (with completion), find one by name, or reopen a recent one.
 function AddProject({ onClose, onDone, toast, projects }: { onClose: () => void; onDone: (p: string) => void; toast: (m: string, k?: string) => void; projects: string[] }) {
-  const [folders, setFolders] = useState<{ name: string; path: string }[]>([]);
-  const [path, setPath] = useState("");
-  useEffect(() => { api<{ folders: any[] }>("/api/folders").then((r) => setFolders(r.folders)).catch(() => {}); }, []);
-  const [name, setName] = useState("");
-  const add = async (p: string) => { try { await api("/api/projects", { path: p }); onDone(p); } catch (e: any) { toast(e.message, "error"); } };
-  const create = async (n: string) => { try { const r = await api<{ path: string }>("/api/projects", { create: n }); onDone(r.path); } catch (e: any) { toast(e.message, "error"); } };
-  const root = folders[0]?.path.replace(/[\\/][^\\/]+$/, "") || "Desktop";
+  const [here, setHere] = useState<{ path: string; parent: string | null; dirs: Dir[] }>({ path: "", parent: null, dirs: [] });
+  const [recent, setRecent] = useState<Dir[]>([]);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<Dir[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [newName, setNewName] = useState<string | null>(null);
+  const [moves, setMoves] = useState(0); // Recent shows until the user starts browsing
   const taken = new Set(projects.map((p) => p.toLowerCase()));
+
+  const go = async (p: string) => {
+    try { setHere(await api(`/api/fs?path=${encodeURIComponent(p)}`)); setQ(""); setFound(null); setMoves((n) => n + 1); }
+    catch (e: any) { toast(e.message, "error"); }
+  };
+  useEffect(() => {
+    api<{ folders: Dir[] }>("/api/fs/recent").then((r) => setRecent(r.folders)).catch(() => {});
+    api<{ folders: Dir[] }>("/api/folders").then((r) => go(r.folders[0]?.path.replace(/[\\/][^\\/]+$/, "") || "")).catch(() => go(""));
+  }, []); // eslint-disable-line
+
+  // Typing: a path completes from its parent folder; anything else searches by name.
+  useEffect(() => {
+    const v = q.trim();
+    if (!v) { setFound(null); return; }
+    let dead = false;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      try {
+        if (looksLikePath(v)) {
+          const cut = Math.max(v.lastIndexOf("\\"), v.lastIndexOf("/"));
+          const parent = cut >= 0 ? v.slice(0, cut + 1) : v, rest = cut >= 0 ? v.slice(cut + 1).toLowerCase() : "";
+          const r = await api<{ dirs: Dir[] }>(`/api/fs?path=${encodeURIComponent(parent)}`).catch(() => ({ dirs: [] as Dir[] }));
+          if (!dead) setFound(r.dirs.filter((d) => d.name.toLowerCase().startsWith(rest)).slice(0, 40));
+        } else if (v.length >= 2) {
+          const r = await api<{ folders: Dir[] }>(`/api/fs/search?q=${encodeURIComponent(v)}`);
+          if (!dead) setFound(r.folders);
+        } else setFound([]);
+      } catch { if (!dead) setFound([]); }
+      finally { if (!dead) setBusy(false); }
+    }, looksLikePath(v) ? 120 : 280);
+    return () => { dead = true; clearTimeout(t); };
+  }, [q]);
+
+  const add = async (p: string) => { try { await api("/api/projects", { path: p }); onDone(p); } catch (e: any) { toast(e.message, "error"); } };
+  const create = async () => {
+    const n = (newName || "").trim(); if (!n) return;
+    try { const r = await api<{ path: string }>("/api/projects", { create: n, in: here.path || undefined }); onDone(r.path); } catch (e: any) { toast(e.message, "error"); }
+  };
+
+  const row = (d: Dir, showPath: boolean) => (
+    <li key={d.path} className="fp-row">
+      <button className="item" onClick={() => go(d.path)} title={d.path}>
+        <Folder size={15} />
+        <span className="fp-name"><span className="ell">{d.name}</span>{showPath && <span className="fp-path ell">{d.path}</span>}</span>
+        <Chevron size={12} />
+      </button>
+      {taken.has(d.path.toLowerCase()) ? <span className="fp-added">Added</span>
+        : <button className="btn-ghost fp-add" onClick={() => add(d.path)} aria-label={"Add " + d.name}>Add</button>}
+    </li>
+  );
+
+  const showing = found !== null;
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ap-h" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card">
+      <div className="card fp">
         <div className="card-h"><h3 id="ap-h">Add project</h3><button className="ibtn" aria-label="Close" onClick={onClose}><Close /></button></div>
-        <form className="path-form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(name.trim()); }}>
-          <label htmlFor="ap-new" className="sr">New folder name</label>
-          <input id="ap-new" placeholder="New folder name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          <button className="btn-primary" disabled={!name.trim()}>Create</button>
+
+        <form className="path-form" onSubmit={(e) => { e.preventDefault(); const v = q.trim(); if (looksLikePath(v)) go(v); else if (found?.[0]) go(found[0].path); }}>
+          <label htmlFor="ap-q" className="sr">Search folders or type a path</label>
+          <input id="ap-q" placeholder="Search by name, or type a path" value={q} onChange={(e) => setQ(e.target.value)} autoFocus autoComplete="off" spellCheck={false} />
         </form>
-        <p className="ap-hint ell">Created in {root}</p>
-        <p className="ap-sub">Or add an existing folder</p>
-        <form className="path-form" onSubmit={(e) => { e.preventDefault(); if (path.trim()) add(path.trim()); }}>
-          <label htmlFor="ap-path" className="sr">Folder path</label>
-          <input id="ap-path" placeholder={typeof navigator !== "undefined" && /Win/.test(navigator.platform) ? "C:\\Users\\you\\Projects\\…" : "~/projects/…"} value={path} onChange={(e) => setPath(e.target.value)} />
-          <button className="btn-ghost" disabled={!path.trim()}>Add</button>
-        </form>
-        <ul className="list folder-list">
-          {folders.filter((f) => !taken.has(f.path.toLowerCase())).map((f) => (
-            <li key={f.path}><button className="item" onClick={() => add(f.path)}><Folder size={15} /><span className="ell">{f.name}</span></button></li>
-          ))}
-        </ul>
+
+        {showing ? (
+          <ul className="list folder-list" aria-live="polite">
+            {busy && !found?.length ? <li className="hint"><span className="spin" /> Looking…</li>
+              : found!.length ? found!.map((d) => row(d, !looksLikePath(q.trim())))
+              : <li className="hint">{looksLikePath(q.trim()) ? "No folder there." : q.trim().length < 2 ? "Type at least 2 letters." : "Nothing found in your home folder."}</li>}
+          </ul>
+        ) : <>
+          {recent.length > 0 && moves <= 1 && <>
+            <p className="ap-sub">Recent</p>
+            <ul className="list">{recent.slice(0, 6).map((d) => row(d, true))}</ul>
+          </>}
+          <nav className="fp-crumbs" aria-label="Folder path">
+            <button className="fp-crumb" onClick={() => go("")}>Places</button>
+            {crumbs(here.path).map((c) => <span key={c.path} className="fp-crumb-w"><span aria-hidden="true">›</span><button className="fp-crumb" onClick={() => go(c.path)}>{c.name}</button></span>)}
+          </nav>
+          <ul className="list folder-list">
+            {here.dirs.map((d) => row(d, false))}
+            {here.path && here.dirs.length === 0 && <li className="hint">No folders inside.</li>}
+          </ul>
+          {here.path && (
+            <div className="fp-foot">
+              {newName === null ? <>
+                <button className="btn-ghost" onClick={() => setNewName("")}><Plus size={13} />New folder here</button>
+                {taken.has(here.path.toLowerCase()) ? <span className="fp-added">Already a project</span>
+                  : <button className="btn-primary" onClick={() => add(here.path)}>Add {crumbs(here.path).pop()?.name || "this folder"}</button>}
+              </> : (
+                <form className="path-form fp-new" onSubmit={(e) => { e.preventDefault(); create(); }}>
+                  <label htmlFor="ap-new" className="sr">New folder name</label>
+                  <input id="ap-new" placeholder="New folder name" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
+                  <button className="btn-primary" disabled={!newName.trim()}>Create</button>
+                  <button type="button" className="btn-ghost" onClick={() => setNewName(null)}>Cancel</button>
+                </form>
+              )}
+            </div>
+          )}
+        </>}
       </div>
     </div>
   );

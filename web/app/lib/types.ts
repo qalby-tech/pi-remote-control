@@ -14,9 +14,11 @@ export type Item =
 
 export type Model = { id: string; name: string; provider: string; local: boolean; image: boolean };
 export type Agents = { main: string | null; current: string | null; subagents: Record<string, string | null>; models: Model[] };
-export type Session = { file: string; cwd: string; title: string; mtime: number; kind: "chat" | "project"; running?: boolean };
+export type Session = { file: string; cwd: string; title: string; mtime: number; kind: "chat" | "project"; running?: boolean; terminal?: boolean };
+/** A pi running in a terminal on the computer, connected live (pi-remote-tools/extensions/bridge.ts). */
+export type TerminalChat = { id: string; file: string | null; cwd: string; kind: "chat" | "project"; name: string; running: boolean };
 export type Project = { name: string; path: string; chats: number };
-export type Sidebar = { projects: Project[]; chats: Session[]; sessions: Session[] };
+export type Sidebar = { projects: Project[]; chats: Session[]; sessions: Session[]; terminal?: TerminalChat[] };
 export type McpServer = {
   name: string; title: string; enabled: boolean; remote: boolean; target: string; exposure: string;
   state: "connected" | "needs-auth" | "failed" | "disabled" | "checking" | "unknown" | string;

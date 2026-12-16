@@ -19,6 +19,8 @@ pi remote solves this without moving the agent anywhere. pi keeps running on the
 | Chats | Several chats at once, each its own pi process. Replies keep going with the app closed, and every device sees the same live reply. |
 | Projects | Start a chat inside a folder on the computer. Plain chats get a scratch folder. |
 | Sessions | A chat started here can be continued in the terminal with `pi --session …`, and the other way round. |
+| Terminal | A pi started in a terminal on the computer shows up live under **In terminal** (on by default, `/remote off` per session): replies stream to the phone, messages from the phone arrive in the terminal. |
+| Folders | Add a project by browsing (breadcrumbs from home or any drive), typing a path with completion, searching by name, or picking a recent folder. |
 | Modes | **Auto** runs everything. **Ask** asks before edits and commands (Allow / Allow all / Deny). **Plan** is read-only. |
 | Files | Upload files to a chat. The agent can show images, video and files in the chat (`show_files`). |
 | Canvas | The agent opens HTML it made in a panel beside the chat (`preview`), which reloads live. It can also screenshot its own pages at phone and desktop sizes (`screenshot`). |

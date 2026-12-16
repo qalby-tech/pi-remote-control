@@ -146,6 +146,7 @@ export default function App() {
       case "session_info_changed": refreshState(); refreshSide(); break;
       case "thinking_level_changed": setState((s: any) => ({ ...s, thinkingLevel: e.level })); break;
       case "agents_changed": refreshAgents(); refreshState(); refreshCommands(); break;
+      case "sidebar_changed": refreshSide(); break;
       case "tool_execution_end": setTimeout(refreshJobs, 400); break;
       case "mode_changed": setMode(e.mode); break;
       case "preview": setCanvas(e.preview); setCanvasOn(true); setCanvasKey((k) => k + 1); break;
@@ -386,7 +387,7 @@ export default function App() {
           <button className="ibtn menu-btn" aria-label="Projects and chats" onClick={() => setDrawer(true)}><Menu /></button>
           <div className="titles">
             <h1 className="ell">{title}</h1>
-            <div className="loc ell">{kind === "project" ? projName : "Chat"}{ctx != null && <span className="ctx-m"> · {Math.round(ctx)}%</span>}</div>
+            <div className="loc ell">{kind === "project" ? projName : "Chat"}{state?.terminal && <span className="term-tag"> · in terminal</span>}{ctx != null && <span className="ctx-m"> · {Math.round(ctx)}%</span>}</div>
           </div>
           {canvas && <button className={"ibtn canvas-btn" + (canvasOn ? " on" : "")} aria-label="Canvas" aria-pressed={canvasOn} title={canvas.title} onClick={() => setCanvasOn(!canvasOn)}><Frame size={16} /></button>}
           <button className={"ibtn act-btn" + (act ? " on" : "")} aria-label="Activity" aria-pressed={act && !(canvasOn && canvas)} onClick={() => { if (canvasOn && canvas) { setCanvasOn(false); toggleAct(true); } else toggleAct(!act); }}>

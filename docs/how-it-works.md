@@ -10,6 +10,15 @@
 - Plain chats get a scratch folder in `~/.pi-remote/chats/`. Project chats run in the folder you pick.
 - Sessions are pi's session files, so a chat started here can be continued in the terminal with `pi --session …`, and the other way round.
 
+## pi in a terminal shows up live
+
+A pi you start yourself in a terminal on the same computer appears in pi remote under **In terminal**, like Claude Code's Remote Control. Its replies stream to your phone as they stream in the terminal, and a message you send from the phone arrives in the terminal as if you typed it there. You can stop it, change its model or thinking level from the app too.
+
+- It is on by default once the pi remote tools are installed (`pi install …/packages/pi-remote-tools`). The terminal's status line shows `pi remote ●` while connected.
+- `/remote off` disconnects that session, `/remote on` connects it again, `/remote` shows the state. Set `PI_REMOTE_BRIDGE=0` to keep every terminal session off.
+- It only connects to the pi remote server on the same computer (`127.0.0.1`), using an address and token the server writes to `~/.pi-remote/bridge.json` when it starts. If the server isn't running, pi keeps trying quietly and connects when it starts.
+- Questions pi asks in the terminal (Ask mode, extension prompts) are answered in the terminal. Close pi there and the chat stays in the list; sending to it from the app continues it with a process of pi remote's own.
+
 ## Repository layout
 
 | Path | What it is |

@@ -22,6 +22,8 @@ This file is the backlog. Keep it current: when something is done, remove it and
 
 ## Backlog (rough priority)
 
+0. **Terminal chats, round two.** In a pi started from a terminal, the app-only tools (`show_files`, `preview` in the canvas, `mcp_request`) are still off: the bridge could hand them the server address and an agent id. Questions pi asks there (Ask mode) can only be answered in the terminal; forwarding `ui_prompt` to the phone would let the phone answer.
+
 1. **Push for everyone.** Decide whether the official APK ships with the maintainer's Firebase project (simple for users, but push then goes through the maintainer's project) or stays bring-your-own. Alternative: a push channel without Firebase, such as UnifiedPush or ntfy.
 2. **Tests.** Add a smoke test that starts the server with a fake pi (a script that speaks the RPC protocol), logs in, sends a prompt and checks the streamed reply. Run it in CI.
 3. **Updates.** Use the Tauri updater for the desktop apps, and show "a new APK is available" on Android from the GitHub releases API. Show the server version in Settings, with a reminder when the installer can update.

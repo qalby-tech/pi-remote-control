@@ -36,6 +36,22 @@ There are three layers. Each one talks only to its neighbour.
 | `preview.mjs` | Canvas previews. Each preview serves one folder at `/p/<random id>/` with a CSP sandbox (an opaque origin with no cookies or API access), and broadcasts `preview_reload` when a file in that folder changes. It keeps at most 24 previews. |
 | `activity.mjs` | The activity panel. Reads background tasks (`<cwd>/.pi/tasks/…`) and subagent runs (`~/.pi/subagent/history/…`) from files that those pi extensions keep, and can kill a task. |
 
+### Terminal chats (the bridge)
+
+A pi the user starts in a terminal is not a child of the server. `packages/pi-remote-tools/extensions/bridge.ts` connects it:
+
+1. The server writes `~/.pi-remote/bridge.json` (`url` on 127.0.0.1, the per-run agent token) when it starts listening.
+2. In TUI mode, and not when `PI_REMOTE_AGENT` is set (the server's own processes), the extension posts `/api/agent/bridge/hello` with its cwd and session file. The server creates a `Remote` agent (id `t…`) in the same `pool` as its own `Pi` processes. An idle server process on the same session file is closed, so only one process writes it.
+3. The extension sends every session event in batches (`/api/agent/bridge/events`), the same records pi prints in RPC mode, minus `partial` copies and contexts. `Remote.events()` runs them through `Pi.onRecord()`, so busy state, notifications, the live reply and SSE work unchanged.
+4. Commands from the interface (`/api/cmd`) are queued on the `Remote` and long-polled by the extension (`/api/agent/bridge/poll`, 25 s). It runs them through pi's extension API (`sendUserMessage`, `abort`, `setModel`, `setThinkingLevel`, …) and answers with `/api/agent/bridge/reply` in RPC response shape. Commands that need a process of its own (`new_session`, `switch_session`) are refused.
+5. A terminal that stops polling for 45 s, says `bye` (pi exits, `/remote off`) or loses the server is let go (`pi_exit` with `terminal: true`). The extension reconnects by itself after a server restart. Messages to a let-go chat reopen it in a server process (`agentOf`).
+
+Server-side rules for `external` agents: never pruned or closed for idleness, never restarted for settings, never reused for `new_session`/`switch_session`, and their session can't be deleted while connected.
+
+### Folder picker
+
+`/api/fs?path=` lists subfolders (empty path: start places — home, project roots, drives), `/api/fs/recent` lists folders pi worked in from session history, `/api/fs/search?q=` searches folder names breadth-first under the project roots and home (4 levels, ~1.5 s budget). Hidden folders, `node_modules`, `AppData` and similar are skipped. `POST /api/projects { create, in }` creates a new folder inside the browsed one.
+
 ### Notifications
 
 `notify(agent, kind, text)` runs when a chat finishes (`done`) or asks something (`ask`). It always broadcasts a `notify` event; the desktop app and browsers show it themselves. It sends Android push only when no device is watching that chat. A device counts as watching if it reported, through `/api/presence`, that the chat is visible within the last 75 seconds.
@@ -73,7 +89,8 @@ Every route except `/api/login`, `/p/*` and the static files needs the cookie. A
 | `GET /api/providers`, `POST /api/providers/{login,answer,cancel,logout,finish,discover,custom,custom/remove}` | Model providers. |
 | `GET/POST /api/transcribe`, `POST /api/stt` | Speech-to-text settings, and transcribing a recording from the microphone button. |
 | `GET /api/health` | Whether pi, the models and speech-to-text are reachable. |
-| `/api/agent/*` | For pi extensions only: `mcp/search`, `mcp/request`, `mcp/wait` (long poll), `mcp/cancel`, `preview`, `preview-url`, `providers`, `login/step`, `login/answer`. |
+| `GET /api/fs`, `/api/fs/recent`, `/api/fs/search` | The folder picker: browse, recent folders, search by name. |
+| `/api/agent/*` | For pi extensions only: `mcp/search`, `mcp/request`, `mcp/wait` (long poll), `mcp/cancel`, `preview`, `preview-url`, `providers`, `login/step`, `login/answer`, and the terminal bridge `bridge/hello`, `bridge/poll` (long poll), `bridge/reply`, `bridge/events`, `bridge/bye`. |
 
 ## The interface (`web/app`)
 
@@ -107,6 +124,7 @@ Next.js 15 and React 19, exported as static files (`npm run build` writes `web/a
 
 | Extension | Adds |
 |---|---|
+| `bridge.ts` | Connects a pi started in a terminal to the server (see Terminal chats); `/remote on\|off` |
 | `pi-remote.ts` | `show_files`, `mcp_search` and `mcp_request` tools (only when started by the server) |
 | `canvas.ts` | `preview` (opens a page in the canvas) and `screenshot` (headless Chrome or Edge, phone and desktop sizes) |
 | `providers.ts` | Reports pi's providers to the server and runs pi's login flows for it |
@@ -124,6 +142,7 @@ Next.js 15 and React 19, exported as static files (`npm run build` writes `web/a
 | `web/config.json` | server | port, host, password, `projectRoots`, `maxAgents`, optional `piLauncher` / `piNode` / `piCommand` / `fcmServiceAccount`. Not committed. |
 | `~/.pi-remote/chats/<date>_<id>/` | server | Scratch folders for plain chats; uploads go in `uploads/` |
 | `~/.pi-remote/projects.json` | server | Project folders the user added |
+| `~/.pi-remote/bridge.json` | server | Local address and token for terminal pi sessions (rewritten at every start) |
 | `~/.pi-remote/modes.json` | server + `modes.ts` | Default mode and per-session modes |
 | `~/.pi-remote/push-devices.json` | `push.mjs` | Registered Android devices |
 | `~/.pi-remote/fcm-service-account.json` | user | Firebase service account (secret) |

@@ -188,6 +188,71 @@ class Pi {
   broadcast(rec) { broadcastAll({ ...rec, _a: this.id }); }
 }
 
+// A pi started in a terminal on this computer, connected by the bridge extension (pi-remote-tools/extensions/bridge.ts).
+// It is not our process: commands wait in a queue its extension long-polls, its events come back by POST, and
+// letting it go here never stops it. Everything else (busy state, notifications, the live reply) works as for Pi.
+class Remote extends Pi {
+  constructor() { super(); this.id = "t" + agentSeq; this.external = true; this.proc = { terminal: true }; this.status = "running"; this.queue = []; this.waiter = null; this.seen = Date.now(); }
+  update(i) { this.cwd = i.cwd || this.cwd; this.file = i.file || this.file; this.name = i.name || null; this.pid = i.pid; this.seen = Date.now(); }
+  start() {}
+  stop() { this.gone("released"); }
+  send(cmd, timeoutMs = 120000) {
+    if (!this.proc) return Promise.reject(new Error("This chat's terminal is closed"));
+    if (cmd.type === "extension_ui_response") return Promise.resolve({ success: true }); // its questions are answered in the terminal
+    const id = "c" + (++this.seq);
+    return new Promise((resolve, reject) => {
+      const t = setTimeout(() => { this.pending.delete(id); reject(new Error("The terminal didn't answer " + cmd.type)); }, timeoutMs);
+      this.pending.set(id, { resolve: (r) => { clearTimeout(t); resolve(r); }, reject: (e) => { clearTimeout(t); reject(e); } });
+      this.queue.push({ ...cmd, id }); this.wake();
+    });
+  }
+  wake() { if (this.waiter && this.queue.length) { const w = this.waiter; this.waiter = null; w(this.queue.splice(0)); } }
+  // Long poll from the terminal: commands now, or none after 25 s.
+  poll() {
+    this.seen = Date.now();
+    if (this.waiter) { const w = this.waiter; this.waiter = null; w([]); }
+    if (this.queue.length) return Promise.resolve(this.queue.splice(0));
+    return new Promise((ok) => { this.waiter = ok; setTimeout(() => { if (this.waiter === ok) { this.waiter = null; ok([]); } }, 25000); });
+  }
+  reply(r) {
+    this.seen = Date.now();
+    const w = this.pending.get(r.rid); if (!w) return;
+    this.pending.delete(r.rid);
+    const rec = { type: "response", command: r.command, success: r.success !== false, data: r.data, error: r.error };
+    w.resolve(rec);
+    if (rec.command === "prompt" || rec.command === "abort") this.broadcast(rec);
+  }
+  events(list) { this.seen = Date.now(); for (const rec of list || []) if (rec && typeof rec.type === "string" && rec.type !== "response") this.onRecord(rec); }
+  gone(why) {
+    if (!this.proc) return;
+    log("terminal chat", this.id, why);
+    this.proc = null; this.status = "exited"; this.busy = false;
+    if (this.waiter) { const w = this.waiter; this.waiter = null; w([]); }
+    for (const [, w] of this.pending) w.reject(new Error("The terminal closed"));
+    this.pending.clear(); pool.delete(this.id);
+    this.broadcast({ type: "pi_exit", code: 0, terminal: true });
+    broadcastAll({ type: "sidebar_changed" });
+  }
+}
+function bridgeHello(b) {
+  const file = b.file ? path.resolve(String(b.file)) : null;
+  let a = b.id && pool.get(String(b.id));
+  if (!a?.external || !a.proc) a = file ? [...pool.values()].find((x) => x.external && x.proc && x.file && norm(x.file) === norm(file)) : null;
+  const fresh = !a;
+  if (fresh) { a = new Remote(); pool.set(a.id, a); }
+  a.update({ cwd: b.cwd && path.resolve(String(b.cwd)), file, name: b.name, pid: b.pid });
+  // A process of ours on the same chat would write into the same file: the terminal has it now.
+  for (const x of [...pool.values()]) if (x !== a && !x.external && x.proc && file && x.file && norm(x.file) === norm(file) && !x.busy) {
+    if (x === pi) pi = a;
+    x.stop(); pool.delete(x.id);
+  }
+  if (fresh) log("terminal chat", a.id, "connected in", a.cwd);
+  broadcastAll({ type: "sidebar_changed" });
+  return a;
+}
+// A terminal that stopped polling (closed, crashed, asleep) is let go after 45 s.
+setInterval(() => { for (const a of [...pool.values()]) if (a.external && a.proc && Date.now() - a.seen > 45000) a.gone("timed out"); }, 10000);
+
 const pool = new Map();
 let pi = new Pi(); pool.set(pi.id, pi); // the chat on screen
 const MAX_AGENTS = CFG.maxAgents || 4;
@@ -196,11 +261,11 @@ function focus(a) { pi = a; a.used = Date.now(); prune(); }
 // Close idle background chats beyond the limit, oldest first; a working chat is never closed.
 function prune() {
   const live = [...pool.values()].filter((a) => a.proc);
-  const idle = live.filter((a) => a !== pi && !a.busy && !a.login).sort((x, y) => x.used - y.used);
+  const idle = live.filter((a) => a !== pi && !a.busy && !a.login && !a.external).sort((x, y) => x.used - y.used);
   for (const a of idle.slice(0, Math.max(0, live.length - MAX_AGENTS))) { log("closing idle agent", a.id); a.stop(); pool.delete(a.id); }
   for (const [id, a] of pool) if (!a.proc && a !== pi) pool.delete(id);
 }
-setInterval(() => { for (const a of pool.values()) if (a !== pi && !a.busy && !a.login && a.proc && Date.now() - a.used > 30 * 60e3) { log("closing idle agent", a.id); a.stop(); pool.delete(a.id); } }, 60e3);
+setInterval(() => { for (const a of pool.values()) if (a !== pi && !a.busy && !a.login && !a.external && a.proc && Date.now() - a.used > 30 * 60e3) { log("closing idle agent", a.id); a.stop(); pool.delete(a.id); } }, 60e3);
 
 // ---------- chats and projects ----------
 const norm = (p) => path.resolve(p).toLowerCase();
@@ -277,7 +342,13 @@ async function sidebar() {
   }
   const projects = list.map((p) => ({ ...p, chats: sessions.filter((s) => s.kind === "project" && sameDir(s.cwd, p.path)).length }));
   for (const s of sessions) s.running = !!agentFor(s.file)?.busy;
-  return { projects, chats: sessions.filter((s) => s.kind === "chat"), sessions: sessions.filter((s) => s.kind === "project") };
+  // Chats running in a terminal on this computer right now (the bridge extension), newest first.
+  const terminal = [...pool.values()].filter((a) => a.external && a.proc).sort((x, y) => y.seen - x.seen).map((a) => {
+    const s = a.file && sessions.find((x) => norm(x.file) === norm(a.file));
+    return { id: a.id, file: a.file, cwd: a.cwd, kind: kindOf(a.cwd), name: a.name || s?.name || s?.title || path.basename(a.cwd || "") || "Terminal", running: a.busy };
+  });
+  for (const s of sessions) s.terminal = !!agentFor(s.file)?.external;
+  return { projects, chats: sessions.filter((s) => s.kind === "chat"), sessions: sessions.filter((s) => s.kind === "project"), terminal };
 }
 async function listFolders() {
   const roots = PROJECT_ROOTS;
@@ -285,6 +356,68 @@ async function listFolders() {
   for (const r of roots) for (const d of await fsp.readdir(r, { withFileTypes: true }).catch(() => []))
     if (d.isDirectory() && !d.name.startsWith(".")) out.push({ name: d.name, path: path.join(r, d.name) });
   return out;
+}
+
+// ---------- folder picker: browse, complete a typed path, recent folders, search by name ----------
+const SKIP_DIR = /^(\.|node_modules$|__pycache__$|\$recycle\.bin$|system volume information$|appdata$|application data$|local settings$|windowsapps$)/i;
+const expand = (p) => String(p || "").trim().replace(/^~(?=[\\/]|$)/, HOME);
+async function subdirs(dir) {
+  const out = [];
+  for (const d of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (!(d.isDirectory() || d.isSymbolicLink()) || SKIP_DIR.test(d.name)) continue;
+    const full = path.join(dir, d.name);
+    if (d.isSymbolicLink() && !(await fsp.stat(full).then((st) => st.isDirectory()).catch(() => false))) continue;
+    out.push({ name: d.name, path: full });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
+}
+// Places to start from: home, the project roots, and on Windows every drive.
+function startPlaces() {
+  const seen = new Set(), out = [];
+  const add = (name, p) => { if (p && fs.existsSync(p) && !seen.has(norm(p))) { seen.add(norm(p)); out.push({ name, path: p }); } };
+  add("Home", HOME); for (const r of PROJECT_ROOTS) add(path.basename(r), r);
+  add("Documents", path.join(HOME, "Documents")); add("Projects", path.join(HOME, "Projects")); add("Code", path.join(HOME, "code"));
+  if (process.platform === "win32") for (const l of "CDEFGHIJ") add(l + ":", l + ":\\");
+  else add("/", "/");
+  return out;
+}
+async function browse(given) {
+  if (!given) return { path: "", parent: null, dirs: startPlaces() };
+  const dir = path.resolve(expand(given));
+  const st = await fsp.stat(dir).catch(() => null);
+  if (!st?.isDirectory()) throw Object.assign(new Error("Folder not found: " + dir), { status: 404 });
+  const parent = path.dirname(dir);
+  return { path: dir, parent: parent === dir ? "" : parent, dirs: await subdirs(dir) };
+}
+// Folders pi has worked in (its session history), most recent first.
+async function recentFolders() {
+  const seen = new Set(), out = [];
+  for (const s of (await listSessions()).sort((a, b) => b.mtime - a.mtime)) {
+    if (s.kind !== "project" || !s.cwd || seen.has(norm(s.cwd)) || !fs.existsSync(s.cwd)) continue;
+    seen.add(norm(s.cwd)); out.push({ name: path.basename(s.cwd) || s.cwd, path: s.cwd, at: s.mtime });
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+// Breadth-first through home and the project roots, a few levels deep, for at most ~1.5 s.
+async function searchFolders(q) {
+  q = String(q).trim().toLowerCase(); if (q.length < 2) return [];
+  const until = Date.now() + 1500, hits = [], seen = new Set();
+  let level = [...new Set([...PROJECT_ROOTS, HOME].map((p) => path.resolve(p)))].map((p) => ({ p, depth: 0 }));
+  while (level.length && hits.length < 40 && Date.now() < until) {
+    const next = [];
+    for (const { p, depth } of level) {
+      if (Date.now() > until || hits.length >= 40) break;
+      if (seen.has(norm(p))) continue; seen.add(norm(p));
+      for (const d of await subdirs(p)) {
+        if (d.name.toLowerCase().includes(q)) hits.push(d);
+        if (depth < 4) next.push({ p: d.path, depth: depth + 1 });
+      }
+    }
+    level = next;
+  }
+  // Names that start with the query first, then shallower paths.
+  return hits.sort((a, b) => (b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q)) || a.path.length - b.path.length).slice(0, 30);
 }
 
 // ---------- opening sessions without restarting pi ----------
@@ -344,12 +477,13 @@ async function newSession(cwd) {
   if (plain && warming) await warming;
   // An idle empty chat is reused as it is (for plain chats: any empty chat in its own folder).
   for (const a of [pi, ...pool.values()]) {
+    if (a.external) continue; // a terminal's chat is the terminal's
     if (plain ? !isOwnChatDir(a.cwd) : !sameDir(a.cwd, cwd)) continue;
     const st = await emptyIdle(a);
     if (st) { a.file = st.sessionFile; focus(a); if (plain) setTimeout(warmSpare, 3000); return; }
   }
   if (plain) { await spawnAgent(chatDir(), []); setTimeout(warmSpare, 3000); return; }
-  if (pi.proc && !pi.busy && sameDir(pi.cwd, cwd)) {
+  if (pi.proc && !pi.busy && !pi.external && sameDir(pi.cwd, cwd)) {
     const r = await pi.data({ type: "new_session" }).catch(() => null);
     if (r && !r.cancelled) { await waitReady(pi); return; }
   }
@@ -371,14 +505,14 @@ setTimeout(sweepChatDirs, 60000); setInterval(sweepChatDirs, 6 * 3600000).unref?
 async function openFile(file, cwd) {
   const a = agentFor(file);
   if (a) { focus(a); return; }
-  if (pi.proc && !pi.busy && sameDir(pi.cwd, cwd)) {
+  if (pi.proc && !pi.busy && !pi.external && sameDir(pi.cwd, cwd)) {
     const r = await pi.data({ type: "switch_session", sessionPath: file }).catch(() => null);
     if (r && !r.cancelled) { pi.file = file; return; }
   }
   await spawnAgent(cwd, ["--session", file]);
 }
 async function restartAgent(a) {
-  if (!a.proc) return;
+  if (!a.proc || a.external) return; // a terminal pi picks up settings when it is restarted there
   const st = await a.data({ type: "get_state" }).catch(() => null);
   const file = st?.sessionFile || a.file;
   a.start(a.cwd, file ? ["--session", file] : []);
@@ -655,6 +789,16 @@ const server = http.createServer(async (req, res) => {
       const t = String(req.headers["x-agent-token"] || "");
       if (t.length !== AGENT_TOKEN.length || !crypto.timingSafeEqual(Buffer.from(t), Buffer.from(AGENT_TOKEN))) return json(res, 401, { error: "agent token required" });
       try {
+        if (p === "/api/agent/bridge/hello" && req.method === "POST") return json(res, 200, { id: bridgeHello(await readJson(req)).id });
+        if (p.startsWith("/api/agent/bridge/")) {
+          const b = req.method === "POST" ? await readJson(req) : {};
+          const a = pool.get(String(b.id || url.searchParams.get("id") || ""));
+          if (!a?.external || !a.proc) return json(res, 404, { error: "Unknown terminal chat; say hello again" });
+          if (p === "/api/agent/bridge/poll") return json(res, 200, { cmds: await a.poll() });
+          if (p === "/api/agent/bridge/reply") { a.reply(b); return json(res, 200, { ok: true }); }
+          if (p === "/api/agent/bridge/events") { a.events(b.events); return json(res, 200, { ok: true }); }
+          if (p === "/api/agent/bridge/bye") { a.gone("closed"); return json(res, 200, { ok: true }); }
+        }
         if (p === "/api/agent/mcp/search") return json(res, 200, { results: await mcp.search(url.searchParams.get("q")) });
         if (p === "/api/agent/mcp/request" && req.method === "POST") {
           const { agent, id, reason } = await readJson(req);
@@ -825,8 +969,11 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/sidebar") return json(res, 200, await sidebar());
     if (p === "/api/snapshot") return json(res, 200, await snapshot(ag));
     if (p === "/api/folders") return json(res, 200, { folders: await listFolders() });
+    if (p === "/api/fs") return json(res, 200, await browse(url.searchParams.get("path") || ""));
+    if (p === "/api/fs/recent") return json(res, 200, { folders: await recentFolders() });
+    if (p === "/api/fs/search") return json(res, 200, { folders: await searchFolders(url.searchParams.get("q") || "") });
     if (p === "/api/projects" && req.method === "POST") {
-      const { path: given, name, remove, create } = await readJson(req);
+      const { path: given, name, remove, create, in: inDir } = await readJson(req);
       const list = (await loadProjects()) || [];
       if (remove) { await saveProjects(list.filter((x) => !sameDir(x.path, remove))); return json(res, 200, { ok: true }); }
       let dir = given;
@@ -834,7 +981,8 @@ const server = http.createServer(async (req, res) => {
         const n = String(create).trim();
         if (!n || n.length > 80 || /[<>:"/\\|?*\x00-\x1f]/.test(n) || /^\.+$/.test(n) || /[. ]$/.test(n) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n))
           return json(res, 400, { error: "Use a folder name without \\ / : * ? \" < > |" });
-        dir = path.join(PROJECT_ROOTS[0], n);
+        const base = inDir && fs.existsSync(String(inDir)) && fs.statSync(String(inDir)).isDirectory() ? path.resolve(String(inDir)) : PROJECT_ROOTS[0];
+        dir = path.join(base, n);
         await fsp.mkdir(dir, { recursive: true });
       }
       if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return json(res, 400, { error: "Folder not found" });
@@ -866,6 +1014,7 @@ const server = http.createServer(async (req, res) => {
       const { file } = await readJson(req);
       const f = path.resolve(String(file || ""));
       if (!f.toLowerCase().startsWith(norm(SESS_ROOT) + path.sep) || !f.endsWith(".jsonl")) return json(res, 400, { error: "Not a session file" });
+      if (agentFor(f)?.external) return json(res, 409, { error: "This chat is open in a terminal. Close it there first." });
       const owner = agentFor(f) || (pi.proc && norm((await pi.data({ type: "get_state" }).catch(() => null))?.sessionFile || "-") === norm(f) ? pi : null);
       const wasOpen = owner === pi;
       const meta = metaCache.get(f)?.meta;
@@ -951,10 +1100,15 @@ const server = http.createServer(async (req, res) => {
     return json(res, 404, { error: "unknown endpoint" });
   } catch (e) {
     log("error", p, e.message);
-    if (!res.headersSent) json(res, 500, { error: e.message }); else res.end();
+    if (!res.headersSent) json(res, e.status || 500, { error: e.message }); else res.end();
   }
 });
 
-server.listen(PORT, HOST, () => log(`pi-remote on http://${HOST}:${PORT}  (password ${PASSWORD ? "on" : "OFF"})`));
+server.listen(PORT, HOST, () => {
+  log(`pi-remote on http://${HOST}:${PORT}  (password ${PASSWORD ? "on" : "OFF"})`);
+  // Where a pi in a terminal finds this server (extensions/bridge.ts). Readable by this user only.
+  try { fs.mkdirSync(DATA, { recursive: true }); fs.writeFileSync(path.join(DATA, "bridge.json"), JSON.stringify({ url: `http://127.0.0.1:${PORT}`, token: AGENT_TOKEN, pid: process.pid }), { mode: 0o600 }); }
+  catch (e) { log("bridge.json not written", e.message); }
+});
 // Warm start: a fresh chat is ready before the first page load.
 newSession(CHATS_ROOT).catch((e) => log("warm start failed", e.message));

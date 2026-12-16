@@ -616,3 +616,23 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
 .foot-stat span { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .boot-off { position: absolute; left: 0; right: 0; bottom: 18vh; margin: 0 auto; width: min(320px, 86vw); display: flex; gap: 10px; align-items: center; justify-content: center; text-align: center; color: var(--ink-2); }
 .boot { position: relative; }
+/* Chats running in a terminal on the computer (bridge extension) */
+.term-item svg { flex: none; color: var(--ink-2); }
+.term-dot { display: inline-flex; flex: none; color: var(--ink-2); margin-right: 2px; }
+/* Folder picker (Add project) */
+.card.fp { width: min(560px, 100%); }
+.fp-row { display: flex; align-items: center; gap: 6px; }
+.fp-row > .item { flex: 1; min-width: 0; }
+.fp-name { display: flex; flex-direction: column; min-width: 0; flex: 1; text-align: left; }
+.fp-path { font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
+.fp-add { flex: none; height: 32px; padding: 0 12px; }
+.fp-added { flex: none; font-size: 12px; color: var(--ink-2); padding: 0 8px; }
+.fp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; font-size: 13px; color: var(--ink-2); }
+.fp-crumb-w { display: inline-flex; align-items: center; gap: 4px; }
+.fp-crumb { background: none; border: 0; padding: 4px 6px; border-radius: 6px; color: var(--ink); font: inherit; cursor: pointer; }
+.fp-crumb:hover { background: var(--card); }
+.fp-crumb-w:last-child .fp-crumb { font-weight: 600; }
+.fp-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.fp-foot .btn-ghost, .fp-foot .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
+.fp-new { width: 100%; }
+.term-tag { color: var(--ink-2); }
