@@ -247,7 +247,14 @@ function bridgeHello(b) {
     x.stop(); pool.delete(x.id);
   }
   if (fresh) log("terminal chat", a.id, "connected in", a.cwd);
-  broadcastAll({ type: "sidebar_changed" });
+  // Its folder becomes a project (unless it is home or a scratch chat folder), so the chat shows up there.
+  if (a.cwd && kindOf(a.cwd) === "project" && fs.existsSync(a.cwd))
+    loadProjects().then(async (list) => {
+      list ||= [];
+      if (!list.some((x) => sameDir(x.path, a.cwd))) { list.push({ name: path.basename(a.cwd) || a.cwd, path: a.cwd }); await saveProjects(list); }
+      broadcastAll({ type: "sidebar_changed" });
+    }).catch((e) => log("project for terminal chat", e.message));
+  else broadcastAll({ type: "sidebar_changed" });
   return a;
 }
 // A terminal that stopped polling (closed, crashed, asleep) is let go after 45 s.

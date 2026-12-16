@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ago } from "@/lib/api";
-import type { McpView, Sidebar as SB, Session } from "@/lib/types";
+import type { McpView, Sidebar as SB, Session, TerminalChat } from "@/lib/types";
 import { stateKind, stateText } from "./McpSheet";
 import { Chevron, Close, Folder, Gear, Pencil, Plus, TerminalIcon, Trash } from "./Icons";
 
@@ -19,6 +19,27 @@ export default function Sidebar({ data, mcp, onMcp, currentFile, currentCwd, onl
   const [openProj, setOpenProj] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   useEffect(() => { if (currentCwd && data?.projects.some((p) => same(p.path, currentCwd))) setOpenProj(currentCwd.toLowerCase()); }, [currentCwd, data]);
+  // A pi started in a terminal: its chat sits in its project (or in Chats). Before its first message it has no
+  // session file yet, so it is listed from the live list until the file appears.
+  const known = new Set([...(data?.sessions || []), ...(data?.chats || [])].map((s) => s.file.toLowerCase()));
+  const liveIn = (pred: (t: TerminalChat) => boolean) => (data?.terminal || []).filter((t) => pred(t) && !(t.file && known.has(t.file.toLowerCase())));
+  const termRow = (t: TerminalChat) => (
+    <li key={t.id} className="row">
+      <button className={"item" + (same(t.file || "", currentFile) ? " active" : "")} title={t.cwd}
+        onClick={() => onOpen({ file: t.file || "", cwd: t.cwd, kind: t.kind, title: t.name, mtime: Date.now() })}>
+        <span className="term-dot" title="Open in a terminal"><TerminalIcon size={12} /></span><span className="ell">{t.name}</span>
+        {t.running ? <span className="when running"><span className="spin" />Working</span> : <span className="when">now</span>}
+      </button>
+    </li>
+  );
+  // A terminal chat that just connected opens its project in the list.
+  const seenTerm = useRef(new Set<string>());
+  useEffect(() => {
+    for (const t of data?.terminal || []) {
+      if (seenTerm.current.has(t.id)) continue; seenTerm.current.add(t.id);
+      if (t.kind === "project") setOpenProj(t.cwd.toLowerCase());
+    }
+  }, [data?.terminal]);
 
   return (
     <aside className="side" aria-label="Projects and chats">
@@ -30,24 +51,6 @@ export default function Sidebar({ data, mcp, onMcp, currentFile, currentCwd, onl
       <button className="btn-primary" onClick={onNewChat}><Plus size={15} />New chat</button>
 
       <nav className="side-scroll">
-        {!!data?.terminal?.length && <>
-          <div className="side-h"><h2>In terminal</h2></div>
-          <ul className="list">
-            {data.terminal.map((t) => {
-              const active = same(t.file || "", currentFile);
-              const where = t.cwd.split(/[\\/]/).pop();
-              return (
-                <li key={t.id} className="row">
-                  <button className={"item term-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined} title={t.cwd}
-                    onClick={() => onOpen({ file: t.file || "", cwd: t.cwd, kind: t.kind, title: t.name, mtime: Date.now() })}>
-                    <TerminalIcon size={14} /><span className="ell">{t.name}</span>
-                    {t.running ? <span className="when running" title="Working"><span className="spin" />Working</span> : <span className="when ell">{where}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>}
         <div className="side-h">
           <h2>Projects</h2>
           <button className="ibtn ibtn-sm" aria-label="Add project" onClick={() => setAdding(true)}><Plus size={13} /></button>
@@ -61,11 +64,13 @@ export default function Sidebar({ data, mcp, onMcp, currentFile, currentCwd, onl
               <li key={p.path}>
                 <button className={"proj" + (active ? " active" : "")} aria-expanded={open} onClick={() => setOpenProj(open ? null : p.path.toLowerCase())} title={p.path}>
                   <Folder size={15} /><span className="ell">{p.name}</span>
+                  {(data.terminal || []).some((t) => same(t.cwd, p.path)) && <span className="term-dot" title="pi is running here in a terminal"><TerminalIcon size={12} /></span>}
                   <span className="count">{p.chats || ""}</span><Chevron size={12} open={open} />
                 </button>
                 {open && (
                   <ul className="list nested">
                     <li><button className="item item-new" onClick={() => onNewInProject(p.path)}><Plus size={12} />New chat in {p.name}</button></li>
+                    {liveIn((t) => t.kind === "project" && same(t.cwd, p.path)).map(termRow)}
                     {sessions.slice(0, 30).map((s) => <SessionRow key={s.file} s={s} active={same(s.file, currentFile)} onOpen={onOpen} onDelete={onDelete} onRename={onRename} />)}
                   </ul>
                 )}
@@ -92,6 +97,7 @@ export default function Sidebar({ data, mcp, onMcp, currentFile, currentCwd, onl
 
         <div className="side-h"><h2>Chats</h2></div>
         <ul className="list">
+          {liveIn((t) => t.kind === "chat").map(termRow)}
           {data?.chats.slice(0, 80).map((s) => <SessionRow key={s.file} s={s} active={same(s.file, currentFile)} onOpen={onOpen} onDelete={onDelete} onRename={onRename} />)}
           {data && data.chats.length === 0 && <li className="hint">No chats yet.</li>}
         </ul>

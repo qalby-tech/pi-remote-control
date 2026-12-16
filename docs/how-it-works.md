@@ -12,7 +12,7 @@
 
 ## pi in a terminal shows up live
 
-A pi you start yourself in a terminal on the same computer appears in pi remote under **In terminal**, like Claude Code's Remote Control. Its replies stream to your phone as they stream in the terminal, and a message you send from the phone arrives in the terminal as if you typed it there. You can stop it, change its model or thinking level from the app too.
+A pi you start yourself in a terminal on the same computer appears in pi remote, like Claude Code's Remote Control: in **Projects**, under the folder you started it in (the folder is added as a project if it isn't one yet), or in **Chats** if you started it in your home folder. A terminal mark shows it is live. Its replies stream to your phone as they stream in the terminal, and a message you send from the phone arrives in the terminal as if you typed it there. You can stop it, change its model or thinking level from the app too.
 
 - It is on by default once the pi remote tools are installed (`pi install …/packages/pi-remote-tools`). The terminal's status line shows `pi remote ●` while connected.
 - `/remote off` disconnects that session, `/remote on` connects it again, `/remote` shows the state. Set `PI_REMOTE_BRIDGE=0` to keep every terminal session off.
