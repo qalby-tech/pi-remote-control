@@ -639,3 +639,10 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
 .mchip.off small { color: var(--muted, inherit); }
 .def-select { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
 .def-select select { text-align: left; text-align-last: left; padding: 0 12px; font-size: 14px; }
+.model-pill { position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; }
+.model-pill i { position: absolute; left: 11px; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; }
+.model-pill.local i { background: var(--local); }
+.model-pill.cloud i { background: var(--cloud); }
+.composer .row .model-pill select, .model-pill select { padding-left: 25px; max-width: 170px; text-overflow: ellipsis; }
+.model-pill select { width: 100%; }
+@media (max-width: 480px) { .composer .row .model-pill select, .model-pill select { max-width: 104px; } }

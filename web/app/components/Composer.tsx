@@ -16,12 +16,14 @@ type Props = {
   mode: "auto" | "ask" | "plan"; onMode: (m: "auto" | "ask" | "plan") => void;
   commands: Command[]; onBuiltin: (name: string, args: string) => void;
   dictation: boolean; onSetupDictation: () => void;
+  /** This chat's model; the list holds only models that work right now. */
+  model: string; models: { id: string; label: string; local: boolean }[]; onModel: (id: string) => void;
 };
 
 const MOBILE = () => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 let aid = 0;
 
-export default function Composer({ streaming, onSend, onStop, levels, level, onLevel, toast, mode, onMode, commands, onBuiltin, dictation, onSetupDictation }: Props) {
+export default function Composer({ streaming, onSend, onStop, levels, level, onLevel, toast, mode, onMode, commands, onBuiltin, dictation, onSetupDictation, model, models, onModel }: Props) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Attachment[]>([]);
   const [rec, setRec] = useState<"idle" | "rec" | "busy">("idle");
@@ -164,6 +166,16 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
               <option value="plan">Plan</option>
             </select>
           </label>
+          {models.length > 0 && (
+            <label className={"pill-select model-pill " + (models.find((m) => m.id === model)?.local ? "local" : "cloud")} title="Model for this chat">
+              <span className="sr">Model for this chat</span>
+              <i aria-hidden="true" />
+              <select value={model} onChange={(e) => onModel(e.target.value)}>
+                {!models.some((m) => m.id === model) && <option value={model}>{model ? model.split("/").pop() + " (offline)" : "Model"}</option>}
+                {models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.local && !narrow ? " · local" : ""}</option>)}
+              </select>
+            </label>
+          )}
           {levels.length > 0 && (
             <label className="pill-select">
               <span className="sr">Thinking</span>

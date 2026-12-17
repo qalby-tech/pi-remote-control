@@ -329,6 +329,12 @@ export default function App() {
       if (message.trim()) { conv.addPending(message, []); await cmd({ type: "prompt", message }); }
     } catch (e) { conv.dropPending(); guard(e); }
   };
+  // This chat only: pi records the switch in the session (new chats keep the default from the models sheet).
+  const setModel = (id: string) => {
+    const [provider, ...rest] = id.split("/");
+    setState((s: any) => s && ({ ...s, model: { ...(s.model || {}), provider, id: rest.join("/") } }));
+    cmd({ type: "set_model", provider, modelId: rest.join("/") }).then(() => refreshState(), (e) => { guard(e); refreshState(); });
+  };
   const setLevel = (level: string) => { setState((s: any) => ({ ...s, thinkingLevel: level })); cmd({ type: "set_thinking_level", level }).catch(guard); };
   const answerUi = (resp: Record<string, unknown>) => { if (ui) api("/api/cmd", { type: "extension_ui_response", id: ui.id, ...resp }).catch(() => {}); setUi(null); };
   async function del(s: Session) {
@@ -424,7 +430,8 @@ export default function App() {
             <button className="btn-primary" onClick={() => runPlan("auto")}>Run plan</button>
           </div>
         )}
-        <Composer streaming={streaming} onSend={send} onStop={stop} levels={levels} level={state?.thinkingLevel || ""} onLevel={setLevel} toast={toast} mode={mode} onMode={changeMode} commands={commands} onBuiltin={builtin} dictation={!!stt?.configured} onSetupDictation={() => setSettings("speech")} />
+        <Composer streaming={streaming} onSend={send} onStop={stop} levels={levels} level={state?.thinkingLevel || ""} onLevel={setLevel} toast={toast} mode={mode} onMode={changeMode} commands={commands} onBuiltin={builtin} dictation={!!stt?.configured} onSetupDictation={() => setSettings("speech")}
+          model={mainId || ""} models={(agents?.models || []).filter((m) => m.up !== false).map((m) => ({ id: m.id, label: prettyModel(m.id, names), local: m.local }))} onModel={setModel} />
       </main>
       {canvas && canvasOn && <Canvas preview={canvas} reloadKey={canvasKey} onReload={() => setCanvasKey((k) => k + 1)} onClose={() => setCanvasOn(false)} />}
       <Activity conv={conv} jobs={jobs} open={act && !(canvasOn && canvas)} onClose={() => toggleAct(false)} onChanged={refreshJobs} toast={toast} />
