@@ -77,7 +77,7 @@ Every route except `/api/login`, `/p/*` and the static files needs the cookie. A
 | `POST /api/cmd` | Send an RPC command to pi (prompt, abort, set model, …). |
 | `POST /api/open`, `/api/rename`, `/api/delete` | Open, rename or delete a chat (session file). |
 | `GET /api/folders`, `POST /api/projects` | Pick folders and manage project chats. |
-| `GET/POST /api/agents` | Default model for chats and models for subagent roles (pi's `settings.json`). |
+| `GET/POST /api/agents` | Models: `chat` switches the open chat only (pi records it in the session and restores it on reopen), `main` is the default for new chats, `subagents` the roles (pi's `settings.json`). The list marks each model `up`; a local endpoint that doesn't answer `/models` is down and the app hides it. |
 | `POST /api/mode` | Set Auto / Ask / Plan, stored in `~/.pi-remote/modes.json`. |
 | `POST /api/upload`, `GET /api/file`, `GET /api/raw` | Upload into the chat folder, and read files for the interface. |
 | `GET /api/activity…` | Background tasks and subagents: list, output and kill. |
@@ -106,7 +106,7 @@ Next.js 15 and React 19, exported as static files (`npm run build` writes `web/a
 | `components/Activity.tsx` | Background tasks and subagents. |
 | `components/SettingsSheet.tsx` | Models and sign-in, speech, push, "This device" (switch server). |
 | `components/McpSheet.tsx`, `McpRequest.tsx` | MCP servers, and the "agent wants to add X" card. |
-| `components/AgentSheet.tsx` | Which model the main agent and each subagent role use. |
+| `components/AgentSheet.tsx` | Model for this chat, default for new chats, and each subagent role. Shows only models that work right now. |
 | `lib/api.ts` | `fetch` wrapper that adds `x-agent`. |
 | `lib/notify.ts` | Notifications per platform, plus push token registration. |
 | `app/globals.css` | All styles, in one file. |

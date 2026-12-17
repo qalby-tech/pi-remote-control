@@ -12,7 +12,7 @@ export type Item =
   | { kind: "note"; key: string; text: string }
   | { kind: "event"; key: string; name: string; status: string; detail?: string; ok: boolean };
 
-export type Model = { id: string; name: string; provider: string; local: boolean; image: boolean };
+export type Model = { id: string; name: string; provider: string; local: boolean; image: boolean; up?: boolean };
 export type Agents = { main: string | null; current: string | null; subagents: Record<string, string | null>; models: Model[] };
 export type Session = { file: string; cwd: string; title: string; mtime: number; kind: "chat" | "project"; running?: boolean; terminal?: boolean };
 /** A pi running in a terminal on the computer, connected live (pi-remote-tools/extensions/bridge.ts). */

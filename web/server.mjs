@@ -674,14 +674,27 @@ function applySubagents(s, wanted) {
     ov.role = "remote-" + a;
   }
 }
+// A model on this computer works only while its server runs (one local server at a time fits on the GPU),
+// so each local endpoint is asked for its model list; an answer (even "still loading") counts as up.
+// Cloud models are listed by pi only when they have a key, and are taken as working.
+const reach = new Map(); // baseUrl -> { at, up }
+async function reachable(baseUrl) {
+  const c = reach.get(baseUrl);
+  if (c && Date.now() - c.at < 15000) return c.up;
+  const up = await fetch(baseUrl.replace(/\/+$/, "") + "/models", { signal: AbortSignal.timeout(1500) }).then((r) => r.status < 500, () => false);
+  reach.set(baseUrl, { at: Date.now(), up });
+  return up;
+}
 async function agents() {
   const s = await readSettings();
   if (pi.proc && !pi.models) {
     const m = await pi.data({ type: "get_available_models" }).catch(() => null);
-    if (m) pi.models = (m.models || []).map((x) => ({ id: `${x.provider}/${x.id}`, name: x.name || x.id, provider: x.provider,
-      local: /^(ninfer|local|llama|ollama)/i.test(x.provider) || /^https?:\/\/(127\.|localhost)/.test(x.baseUrl || ""), image: (x.input || []).includes("image") }));
+    if (m) pi.models = (m.models || []).map((x) => ({ id: `${x.provider}/${x.id}`, name: x.name || x.id, provider: x.provider, baseUrl: x.baseUrl || "",
+      local: /^(ninfer|local|llama|ollama|basalt)/i.test(x.provider) || /^https?:\/\/(127\.|localhost)/.test(x.baseUrl || ""), image: (x.input || []).includes("image") }));
   }
-  return { ...agentView(s), models: pi.models || [] };
+  const models = await Promise.all((pi.models || []).map(async ({ baseUrl, ...m }) =>
+    ({ ...m, up: !(m.local && baseUrl) || (await reachable(baseUrl)) })));
+  return { ...agentView(s), models };
 }
 
 // ---------- health (cached briefly) ----------
@@ -1053,7 +1066,16 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/agents" && req.method === "GET") return json(res, 200, await agents());
     if (p === "/api/agents" && req.method === "POST") {
-      const { main, subagents } = await readJson(req);
+      const { main, chat, subagents } = await readJson(req);
+      // "chat": this chat only. pi records the switch in the session and brings it back when the chat is reopened;
+      // new chats keep the default ("main").
+      if (chat) {
+        const [prov, ...rest] = String(chat).split("/");
+        if (!ag.proc) await newSession(ag.cwd || CHATS_ROOT);
+        await ag.send({ type: "set_model", provider: prov, modelId: rest.join("/") });
+        ag.broadcast({ type: "agents_changed" });
+        return json(res, 200, { ok: true, chat });
+      }
       const s = await readSettings();
       let changedSubs = false;
       if (main) { const [prov, ...rest] = main.split("/"); s.defaultProvider = prov; s.defaultModel = rest.join("/"); }
@@ -1063,7 +1085,6 @@ const server = http.createServer(async (req, res) => {
         changedSubs = before !== JSON.stringify(agentView(s).subagents);
       }
       await writeSettings(s);
-      if (main && ag.proc) { const [prov, ...rest] = main.split("/"); await ag.send({ type: "set_model", provider: prov, modelId: rest.join("/") }).catch(() => null); }
       let restart = "none";
       if (changedSubs) restart = (await restartAll()) ? "after-reply" : "done";
       if (!changedSubs) ag.broadcast({ type: "agents_changed" });

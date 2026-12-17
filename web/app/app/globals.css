@@ -635,3 +635,7 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
 .fp-foot .btn-ghost, .fp-foot .btn-primary { display: inline-flex; align-items: center; gap: 6px; }
 .fp-new { width: 100%; }
 .term-tag { color: var(--ink-2); }
+.mchip.off { opacity: .55; cursor: default; }
+.mchip.off small { color: var(--muted, inherit); }
+.def-select { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
+.def-select select { text-align: left; text-align-last: left; padding: 0 12px; font-size: 14px; }

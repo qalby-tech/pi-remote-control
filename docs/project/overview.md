@@ -25,7 +25,7 @@ pi remote solves this without moving the agent anywhere. pi keeps running on the
 | Files | Upload files to a chat. The agent can show images, video and files in the chat (`show_files`). |
 | Canvas | The agent opens HTML it made in a panel beside the chat (`preview`), which reloads live. It can also screenshot its own pages at phone and desktop sizes (`screenshot`). |
 | Activity | A panel of background tasks and subagent runs, with their output and a stop button. |
-| Models | Lists every provider pi knows. Sign in to a provider from the phone using pi's own login flow; the OAuth callback is relayed. Add your own OpenAI-compatible endpoints. |
+| Models | Each chat keeps its own model; new chats start with the default. Only models that work right now are offered (a local server that is off is hidden). Lists every provider pi knows. Sign in to a provider from the phone using pi's own login flow; the OAuth callback is relayed. Add your own OpenAI-compatible endpoints. |
 | MCP | Add MCP servers from a built-in catalog or the official registry, and sign in to them. The agent can find a server it needs and ask the user to add it. |
 | Speech | A microphone button and a `transcribe` tool. Speech recognition uses any OpenAI-compatible `/audio/transcriptions` server; examples are in `examples/`. |
 | Notifications | Android push through Firebase, set up by the user with their own project. Windows and Linux use tray and system notifications. The browser uses web notifications while the page is open. |

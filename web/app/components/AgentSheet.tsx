@@ -10,13 +10,18 @@ type Props = {
   onChanged: (a: Partial<Agents>) => void; onMain: (id: string) => void; toast: (m: string, k?: string) => void;
 };
 
-/** Every tap applies at once: the main model switches immediately, subagent changes are batched for a moment
- *  and pi restarts with the same chat (after the current reply if one is running). */
+/** Every tap applies at once. The chips switch the model of this chat only (pi keeps it with the chat);
+ *  "New chats" sets the default. Subagent changes are batched for a moment and pi restarts with the same chat
+ *  (after the current reply if one is running). Models that don't answer right now (a local server that is off) are hidden. */
 export default function AgentSheet({ agents, busy, onClose, onChanged, onMain, toast }: Props) {
   const names = new Map(agents.models.map((m) => [m.id, m.name]));
-  const local = agents.models.filter((m) => m.local);
-  const cloud = agents.models.filter((m) => !m.local);
+  const working = agents.models.filter((m) => m.up !== false);
+  const local = working.filter((m) => m.local);
+  const cloud = working.filter((m) => !m.local);
   const [main, setMain] = useState(agents.current || agents.main || "");
+  const [def, setDef] = useState(agents.main || "");
+  // This chat may sit on a model that has gone offline: it stays visible (marked) so the switch away is clear.
+  const stale = main && !working.some((m) => m.id === main) ? agents.models.find((m) => m.id === main) || { id: main, name: main, local: false } : null;
   const [subs, setSubs] = useState<Record<string, string | null>>({ ...agents.subagents });
   const [note, setNote] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -26,11 +31,17 @@ export default function AgentSheet({ agents, busy, onClose, onChanged, onMain, t
   useEffect(() => { const k = (e: KeyboardEvent) => e.key === "Escape" && onClose(); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [onClose]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  async function pickMain(id: string) {
+  async function pickChat(id: string) {
     if (id === main) return;
     const prev = main; setMain(id); onMain(id); setNote("Saving");
-    try { await api("/api/agents", { main: id }); onChanged({ main: id }); setNote("Saved"); }
+    try { await api("/api/agents", { chat: id }); setNote("This chat"); }
     catch (e: any) { setMain(prev); onMain(prev); setNote(""); toast(e.message, "error"); }
+  }
+  async function pickDefault(id: string) {
+    if (!id || id === def) return;
+    const prev = def; setDef(id); setNote("Saving");
+    try { await api("/api/agents", { main: id }); onChanged({ main: id }); setNote("Saved"); }
+    catch (e: any) { setDef(prev); setNote(""); toast(e.message, "error"); }
   }
   function pickSub(agent: string, value: string | null) {
     const next = { ...subs, [agent]: value };
@@ -58,13 +69,28 @@ export default function AgentSheet({ agents, busy, onClose, onChanged, onMain, t
         </div>
 
         <section className="ag-sec">
-          <h4>Main</h4>
-          <div className="chips" role="radiogroup" aria-label="Main model">
+          <h4>This chat</h4>
+          <div className="chips" role="radiogroup" aria-label="Model for this chat">
+            {stale && (
+              <button role="radio" aria-checked className={"mchip on off" + (stale.local ? " local" : " cloud")} disabled>
+                <i />{prettyModel(stale.id, names)}<small>offline</small>
+              </button>
+            )}
             {[...local, ...cloud].map((m) => (
-              <button key={m.id} role="radio" aria-checked={main === m.id} className={"mchip" + (main === m.id ? " on" : "") + (m.local ? " local" : " cloud")} onClick={() => pickMain(m.id)}>
+              <button key={m.id} role="radio" aria-checked={main === m.id} className={"mchip" + (main === m.id ? " on" : "") + (m.local ? " local" : " cloud")} onClick={() => pickChat(m.id)}>
                 <i />{prettyModel(m.id, names)}{m.local && <small>local</small>}
               </button>
             ))}
+          </div>
+          <div className="sub-row">
+            <div className="sub-label"><b>New chats</b><span>start with</span></div>
+            <label className="seg-select def-select">
+              <span className="sr">Model for new chats</span>
+              <select value={working.some((m) => m.id === def) ? def : ""} onChange={(e) => pickDefault(e.target.value)}>
+                {!working.some((m) => m.id === def) && <option value="">{def ? prettyModel(def, names) + " (offline)" : "Choose"}</option>}
+                {[...local, ...cloud].map((m) => <option key={m.id} value={m.id}>{prettyModel(m.id, names)}{m.local ? " · local" : ""}</option>)}
+              </select>
+            </label>
           </div>
         </section>
 
@@ -72,7 +98,7 @@ export default function AgentSheet({ agents, busy, onClose, onChanged, onMain, t
           <h4>Subagents</h4>
           {SUBS.map(([a, hint]) => {
             const v = subs[a] ?? null;
-            const isLocal = !!v && local.some((m) => m.id === v);
+            const isLocal = !!v && !!agents.models.find((m) => m.id === v)?.local;
             const isCloud = !!v && !isLocal;
             return (
               <div key={a} className="sub-row">
