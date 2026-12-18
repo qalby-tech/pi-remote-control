@@ -639,10 +639,14 @@ p.ag-foot { margin: 0; border-top: 1px dashed var(--dash); padding-top: 12px; fo
 .mchip.off small { color: var(--muted, inherit); }
 .def-select { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); }
 .def-select select { text-align: left; text-align-last: left; padding: 0 12px; font-size: 14px; }
-.model-pill { position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; }
-.model-pill i { position: absolute; left: 11px; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; }
+.model-pill { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); font-size: 13px; min-width: 0; flex: 0 1 auto; cursor: pointer; }
+.model-pill i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .model-pill.local i { background: var(--local); }
 .model-pill.cloud i { background: var(--cloud); }
-.composer .row .model-pill select, .model-pill select { padding-left: 25px; max-width: 170px; text-overflow: ellipsis; }
-.model-pill select { width: 100%; }
-@media (max-width: 480px) { .composer .row .model-pill select, .model-pill select { max-width: 104px; } }
+.model-pill.off i { border: 1.5px solid currentColor; opacity: .5; }
+.model-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.model-pill select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.model-pill:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (pointer: coarse) { .model-pill { height: 44px; } }
+@media (max-width: 480px) { .model-pill { padding: 0 8px; gap: 5px; flex: none; } .model-name { max-width: 60px; } .composer .row { gap: 4px; } }
+@media (max-width: 374px) { .model-name { display: none; } .model-pill { padding: 0 13px; } }

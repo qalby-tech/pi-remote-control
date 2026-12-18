@@ -20,6 +20,12 @@ type Props = {
   model: string; models: { id: string; label: string; local: boolean }[]; onModel: (id: string) => void;
 };
 
+/** The badge stays small: "Qwen4 35B-A3B (local Basalt)" becomes "Qwen4 35B-A3B", or "Qwen4" on a phone. */
+const shortModel = (label: string, narrow: boolean) => {
+  const t = label.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+  return narrow ? t.split(" ")[0] : t;
+};
+const NARROW_LEVEL: Record<string, string> = { minimal: "Min", medium: "Med", xhigh: "XHigh" };
 const MOBILE = () => typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
 let aid = 0;
 
@@ -38,6 +44,7 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
   useEffect(() => { const t = ta.current; if (!t) return; t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, window.innerHeight * 0.4) + "px"; }, [text]);
   useEffect(() => () => files.forEach((f) => f.url && URL.revokeObjectURL(f.url)), []); // eslint-disable-line
 
+  const cur = models.find((m) => m.id === model);
   const add = (list: FileList | File[]) => setFiles((cur) => [...cur, ...[...list].map((file) => ({ id: "a" + ++aid, file, url: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined }))]);
   const remove = (id: string) => setFiles((cur) => cur.filter((f) => { if (f.id === id && f.url) URL.revokeObjectURL(f.url); return f.id !== id; }));
 
@@ -167,12 +174,13 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
             </select>
           </label>
           {models.length > 0 && (
-            <label className={"pill-select model-pill " + (models.find((m) => m.id === model)?.local ? "local" : "cloud")} title="Model for this chat">
+            <label className={"model-pill " + (cur ? (cur.local ? "local" : "cloud") : "off")} title="Model for this chat">
               <span className="sr">Model for this chat</span>
               <i aria-hidden="true" />
+              <span className="model-name" aria-hidden="true">{cur ? shortModel(cur.label, narrow) : "Offline"}</span>
               <select value={model} onChange={(e) => onModel(e.target.value)}>
-                {!models.some((m) => m.id === model) && <option value={model}>{model ? model.split("/").pop() + " (offline)" : "Model"}</option>}
-                {models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.local && !narrow ? " · local" : ""}</option>)}
+                {!cur && <option value={model}>{model ? model.split("/").pop() + " (offline)" : "Model"}</option>}
+                {models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.local ? " · local" : ""}</option>)}
               </select>
             </label>
           )}
@@ -180,7 +188,7 @@ export default function Composer({ streaming, onSend, onStop, levels, level, onL
             <label className="pill-select">
               <span className="sr">Thinking</span>
               <select value={level} onChange={(e) => onLevel(e.target.value)}>
-                {levels.map((l) => <option key={l} value={l}>{l === "off" ? (narrow ? "Off" : "No thinking") : narrow ? l[0].toUpperCase() + l.slice(1) : "Thinking: " + l}</option>)}
+                {levels.map((l) => <option key={l} value={l}>{l === "off" ? (narrow ? "Off" : "No thinking") : narrow ? NARROW_LEVEL[l] || l[0].toUpperCase() + l.slice(1) : "Thinking: " + l}</option>)}
               </select>
             </label>
           )}
